@@ -1,0 +1,31 @@
+(() => {
+  const toc = document.querySelector('.toc');
+  const list = document.querySelector('#outline-links');
+  const sections = [...document.querySelectorAll('.prose h2[id], .prose h3[id]')];
+  if (!toc || !list || !sections.length) {
+    document.querySelector('.article-layout')?.classList.add('no-outline');
+    return;
+  }
+  const links = sections.map(section => {
+    const link = document.createElement('a');
+    link.href = '#' + encodeURIComponent(section.id);
+    link.textContent = section.textContent;
+    if (section.tagName === 'H3') link.classList.add('toc-subheading');
+    list.append(link);
+    return link;
+  });
+  toc.hidden = false;
+  function update() {
+    let current = 0;
+    sections.forEach((section, i) => { if (section.getBoundingClientRect().top <= 145) current = i; });
+    if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4) current = sections.length - 1;
+    links.forEach((link, i) => {
+      link.classList.toggle('active', i === current);
+      if (i === current) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  }
+  addEventListener('scroll', update, { passive: true });
+  addEventListener('resize', update);
+  update();
+})();

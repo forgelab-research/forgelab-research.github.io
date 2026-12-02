@@ -1,0 +1,12 @@
+---
+layout: default
+title: People
+nav: people
+permalink: /people.html
+---
+<main id="main" class="home">
+<section class="section first-section" id="people"><h1>People</h1><div class="people">
+{% for person in site.data.people.members %}<div class="person">{% if person.photo %}<img class="avatar" src="{{ person.photo | relative_url }}" alt="" loading="lazy">{% else %}<span class="avatar" aria-hidden="true">{{ person.initials | escape }}</span>{% endif %}<div>{% if person.url %}<a href="{{ person.url | escape }}">{{ person.name | escape }}</a>{% else %}<strong>{{ person.name | escape }}</strong>{% endif %}<div class="meta">{{ person.role | escape }}</div></div></div>{% endfor %}
+</div></section>
+<section class="section" id="alumni"><h2>Alumni</h2><ul class="alumni">{% for person in site.data.people.alumni %}<li>{% if person.url %}<a href="{{ person.url | escape }}">{{ person.name | escape }}</a>{% else %}{{ person.name | escape }}{% endif %}<div class="meta">{{ person.role | escape }}</div></li>{% endfor %}</ul></section>
+</main>

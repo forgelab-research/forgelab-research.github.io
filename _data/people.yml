@@ -1,0 +1,56 @@
+members:
+- name: Virginia Smith
+  url: https://www.cs.cmu.edu/~smithv/
+  initials: VS
+  role: Faculty lead
+- name: Athiya Deviyani
+  url: https://athiyadeviyani.github.io/
+  initials: AD
+  role: PhD student
+- name: Steven Kolawole
+  url: https://stevenkolawole.github.io/
+  initials: SK
+  role: PhD student
+- name: Kevin Kuo
+  url: https://imkevinkuo.github.io/
+  initials: KK
+  role: PhD student
+- name: Aashiq Muhamed
+  url: https://aashiqmuhamed.github.io/
+  initials: AM
+  role: PhD student · with Zico Kolter
+- name: Qi Pang
+  url: https://www.cs.cmu.edu/~qpang/
+  initials: QP
+  role: PhD student · with Wenting Zheng
+- name: Chhavi Yadav
+  url: https://www.chhaviyadav.org/
+  initials: CY
+  role: Postdoctoral researcher
+alumni:
+- name: Amrith Setlur
+  role: PhD 2026 · OpenAI
+- name: Neil Kale
+  role: MS 2025 · Trajectory / MIT
+- name: Don Dennis
+  role: PhD 2025 · Meta
+- name: Yiwei Fu
+  role: MS 2025 · UIUC
+- name: Neel Guha
+  role: MS 2020 · Stanford
+- name: Shengyuan Hu
+  role: PhD 2025 · Meta
+- name: Michael Kuchnik
+  role: PhD 2023 · Meta
+- name: Oscar Li
+  role: PhD 2025 · Jane Street
+- name: Tian Li
+  role: PhD 2023 · University of Chicago
+- name: Ken Liu
+  role: MS 2023 · Stanford
+- name: Pratiksha Thaker
+  role: Postdoc · Databricks
+- name: Arian Raje
+  role: MS 2024 · CMU
+- name: Qiqi Xu
+  role: MS 2021 · Google

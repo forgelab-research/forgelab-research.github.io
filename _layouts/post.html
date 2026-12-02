@@ -1,0 +1,17 @@
+---
+layout: default
+---
+<main id="main" class="article-layout">
+  <aside class="toc" aria-label="Article outline" hidden><div class="eyebrow">On this page</div><div id="outline-links"></div></aside>
+  <article class="article">
+    <a class="meta" href="{{ '/' | relative_url }}">← All posts</a>
+    {% if page.topic %}<div class="eyebrow" style="margin-top:25px">{{ page.topic | escape }}</div>{% endif %}
+    <h1>{{ page.title | escape }}</h1>
+    {% if page.description %}<p class="dek">{{ page.description | escape }}</p>{% endif %}
+    <div class="byline">{% if page.author %}{{ page.author | escape }} · {% endif %}{% if page.example %}Example draft{% else %}<time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: '%B %-d, %Y' }}</time>{% endif %}{% if page.reading_time %} · {{ page.reading_time | escape }}{% endif %}</div>
+    <div class="prose">{{ content }}</div>
+    {% if page.example %}<p class="draft">Illustrative article created for this website template. Review before publication.</p>{% endif %}
+    <a href="{{ '/' | relative_url }}">← Back to posts</a>
+  </article>
+</main>
+<script src="{{ '/assets/outline.js' | relative_url }}" defer></script>

@@ -1,0 +1,18 @@
+title: Forge Lab
+url: ""
+baseurl: ""
+markdown: kramdown
+permalink: /posts/:title/
+exclude:
+  - README.md
+  - Gemfile
+  - Gemfile.lock
+  - vendor
+  - POST_TEMPLATE.md
+defaults:
+  - scope:
+      path: ""
+      type: posts
+    values:
+      layout: post
+      nav: posts
