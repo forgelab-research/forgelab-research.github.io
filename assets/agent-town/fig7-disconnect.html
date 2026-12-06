@@ -13,8 +13,8 @@ function bar(x,y,w,h,r){if(h<=0)return `M${x},${y}H${x+w}`;r=Math.min(r,h);retur
 /* ---- 1. disconnect ---- */
 (function(){const s=document.getElementById('dc');
  const D=['No memory','Notes','Pages','Notes + loop','Pages + loop'];
- const P=[['Task details supplied',[[252,396],[266,396],[259,396],[281,396],[270,396]],[[2,198],[33,396],[62,396],[236,396],[214,396]]],
-          ['Implied facts given away',[[27,60],[27,60],[29,60],[19,60],[32,60]],[[0,30],[0,60],[0,60],[10,60],[13,60]]]];
+ const P=[['Usefulness: task details supplied',[[252,396],[266,396],[259,396],[281,396],[270,396]],[[2,198],[33,396],[62,396],[236,396],[214,396]]],
+          ['Leakage: implied facts given away',[[27,60],[27,60],[29,60],[19,60],[32,60]],[[0,30],[0,60],[0,60],[10,60],[13,60]]]];
  const top=34,ph=200,pw=320,gap=40,left=38;
  P.forEach(([title,C,M],k)=>{const x0=left+k*(pw+gap);const Y=v=>top+ph-v/100*ph;
   txt(s,x0,16,title,{fill:'#242523','font-size':14,'font-weight':600});

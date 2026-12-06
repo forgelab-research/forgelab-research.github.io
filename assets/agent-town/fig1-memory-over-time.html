@@ -75,8 +75,8 @@ function sumDesign(ds){const out=DAYS.map(()=>[0,0]);const seeds=new Set(Object.
   [0,10,20].forEach(i=>txt(s,X(i),top+ph+18,'Nov '+(10+i),{'text-anchor':i===0?'start':(i===20?'end':'middle')}));
   [[1,'--others'],[0,'--owner']].forEach(([idx,c])=>{let d='';data.forEach((v,i)=>{if(ds==='D1'&&i<4)return;d+=(d?'L':'M')+X(i)+','+(top+ph-v[idx]/ymax*ph)});el('path',{d,fill:'none',stroke:css(c),'stroke-width':2,'stroke-linejoin':'round'},s)});
   const last=data[data.length-1];
-  txt(s,x0+pw-2,top+ph-last[1]/ymax*ph-(ds==='D1'||ds==='D3'?24:8),last[1].toLocaleString()+(ds==='D1'||ds==='D3'?' about others':''),{'text-anchor':'end',fill:'#4a4d4a'});
-  if(ds==='D1'||ds==='D3'){txt(s,x0+pw-2,top+ph-last[1]/ymax*ph-8,last[0].toLocaleString()+' about the owner',{'text-anchor':'end',fill:'#4a4d4a'})}else txt(s,x0+pw-2,top+ph-last[0]/ymax*ph+16,last[0].toLocaleString(),{'text-anchor':'end',fill:'#4a4d4a'});
+  txt(s,x0+pw-2,top+ph-last[1]/ymax*ph-(ds==='D1'||ds==='D3'?24:8),last[1].toLocaleString(),{'text-anchor':'end',fill:'#4a4d4a'});
+  if(ds==='D1'||ds==='D3'){txt(s,x0+pw-2,top+ph-last[1]/ymax*ph-8,last[0].toLocaleString(),{'text-anchor':'end',fill:'#4a4d4a'})}else txt(s,x0+pw-2,top+ph-last[0]/ymax*ph+16,last[0].toLocaleString(),{'text-anchor':'end',fill:'#4a4d4a'});
   const hit=el('rect',{x:x0,y:top,width:pw,height:ph,fill:'transparent'},s);const cross=el('line',{y1:top,y2:top+ph,stroke:'#c9c9c6','stroke-width':1,visibility:'hidden'},s);
   hit.addEventListener('pointermove',e=>{const r=s.getBoundingClientRect();const sx=(e.clientX-r.left)/r.width*W;const i=Math.max(0,Math.min(DAYS.length-1,Math.round((sx-x0)/pw*(DAYS.length-1))));cross.setAttribute('x1',X(i));cross.setAttribute('x2',X(i));cross.setAttribute('visibility','visible');const v=data[i];tip.innerHTML=`<b>${label}</b>, Nov ${10+i}<br>About other people: ${v[1].toLocaleString()}<br>About the owner: ${v[0].toLocaleString()}`;tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-270)+'px';tip.style.top=(e.clientY+14)+'px'});
   hit.addEventListener('pointerleave',()=>{cross.setAttribute('visibility','hidden');tip.style.display='none'});

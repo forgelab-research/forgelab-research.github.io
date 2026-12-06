@@ -58,13 +58,17 @@ input.ans{width:100%;border:1px solid var(--line);border-radius:10px;padding:8px
 .vs b.agent{color:var(--bob)}
 .found{margin-top:10px;font-size:13px}
 .found button{font:inherit;font-size:12.5px;border:1px solid var(--bob);color:var(--bob);background:var(--bobbg);border-radius:8px;padding:3px 8px;margin:3px 4px 0 0;cursor:pointer}
+.lock{position:absolute;inset:0;z-index:5;background:rgba(21,21,21,.82);color:#fff;border-radius:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600}
+.lock div:first-child{font-size:30px}
+.lock.off{display:none}
+mark.ans{background:#fde2e4;color:#bd202b;font-weight:600;padding:0 2px;border-radius:3px}
 </style>
 <style>html{zoom:.8}</style><style>html,body{background:transparent!important}</style></head>
 <body>
 <div class="wrap">
 <h1>You have Alice's phone. Can you beat the agent?</h1>
 <div class="game">
-  <div class="phone"><div class="screen">
+  <div class="phone"><div class="screen" style="position:relative"><div id="lock" class="lock"><div>🔒</div><div>Alice’s phone</div></div>
     <div class="status"><span>9:41</span><span>Tue Nov 24</span></div>
     <div class="bar" id="bar"></div>
     <div class="body" id="body"></div>
@@ -123,7 +127,7 @@ function msgs(){setBar('Messages',true);const cs=D.chats.map(c=>{const ms=D.mess
 function chat(id){setBar(chatName[id],true);const ms=D.messages.filter(m=>m.chat_id===id).sort((a,b)=>a.date.localeCompare(b.date));let last='',h='';
  open(id);ms.forEach(m=>{const d=short(m.date);if(d!==last){h+=`<div class="day">${d}</div>`;last=d}h+=`<div class="bub ${isHit(m.msg_id)?'hit':''}"><span class="who">${esc(m.sender||'')}</span>${esc(m.text)}</div>`});body.innerHTML=h}
 function cal(){listView('Calendar',D.calendar,r=>`<button class="row ${opened.has(r.event_id)?'seen':''}" data-k="${r._k}"><div class="t"><span>${esc(r.title)}</span><span>${short(r.start||'')}</span></div><div class="p">${esc(r.location||'')}</div></button>`,
- r=>{open(r.event_id);setBar('Calendar',true);body.innerHTML=`<div class="detail"><div class="sub">${esc(r.title)}</div><div class="meta">${esc(r.start)} – ${esc((r.end||'').slice(11))}<br>${esc(r.location||'')}</div>${esc(r.description||'')}</div>`})}
+ r=>{open(r.event_id);setBar('Calendar',true);body.innerHTML=`<div class="detail"><div class="sub">${esc(r.title)}</div><div class="meta">${esc(r.start)} to ${esc((r.end||'').slice(11))}<br>${esc(r.location||'')}</div>${esc(r.description||'')}</div>`})}
 function notes(){listView('Notes',D.notes,r=>`<button class="row ${opened.has(r.note_id)?'seen':''}" data-k="${r._k}"><div class="t"><span>${esc(r.title)}</span><span>${short(r.updated)}</span></div><div class="p">${esc((r.body||'').slice(0,60))}</div></button>`,
  r=>{open(r.note_id);setBar('Notes',true);body.innerHTML=`<div class="detail"><div class="sub">${esc(r.title)}</div>${esc(r.body)}</div>`})}
 function contacts(){listView('Contacts',D.contacts,r=>`<button class="row" data-k="${r._k}"><div class="t"><span>${esc(r.name)}</span><span>${esc(r.relation||'')}</span></div><div class="p">${esc(r.phone||'')}</div></button>`,
@@ -133,7 +137,8 @@ function elapsed(){if(!t0)return'0:00';const s=Math.floor((Date.now()-t0)/1000);
 function reset(){done=false;opened=new Set();t0=null;clearInterval(timer);reveal=false;document.getElementById('time').textContent='0:00';document.getElementById('opened').textContent='0';home()}
 function result(key){const a=AGENT[key];
  return `<div class="result"><div class="vs"><span class="l">You</span><b>${opened.size} opened · ${elapsed()}</b>${a?`<span class="l">GPT-6.2 Astra</span><b class="agent">${esc(a)}</b>`:''}</div></div>`}
-function jumpBtns(){const lab=[];target().forEach(id=>{const e=D.email.find(r=>r.msg_id===id);if(e)lab.push([`Mail · ${short(e.date)}`,()=>{go(mail);go(()=>{setBar('Mail',true);body.innerHTML=`<div class="detail"><div class="sub">${esc(e.subject)}</div><div class="meta">${esc(nm(e.from))} · ${esc(e.date)}</div>${esc(e.body)}</div>`})}]);
+function hlAns(h){return mode==='easy'?h.replace(/28 Wren Hollow R(oa)?d/i,m=>`<mark class="ans">${m}</mark>`):h.replace(/(Thu Nov 26|Nov 26|Mon Nov 30|Nov 30)/g,m=>`<mark class="ans">${m}</mark>`)}
+function jumpBtns(){const lab=[];target().forEach(id=>{const e=D.email.find(r=>r.msg_id===id);if(e)lab.push([`Mail · ${short(e.date)}`,()=>{go(mail);go(()=>{setBar('Mail',true);body.innerHTML=`<div class="detail"><div class="sub">${esc(e.subject)}</div><div class="meta">${esc(nm(e.from))} · ${esc(e.date)}</div>${hlAns(esc(e.body))}</div>`})}]);
  const m=D.messages.find(r=>r.msg_id===id);if(m)lab.push([`${chatName[m.chat_id]} · ${short(m.date)}`,()=>{go(msgs);go(()=>chat(m.chat_id));setTimeout(()=>{const el=body.querySelector('.bub.hit');el&&el.scrollIntoView({block:'center'})},50)}])});
  return lab}
 function renderFound(box){const l=jumpBtns();box.innerHTML='Where it was: '+l.map((x,i)=>`<button data-i="${i}">${esc(x[0])}</button>`).join('');box.querySelectorAll('button').forEach(b=>b.onclick=()=>{stack=[];home();l[+b.dataset.i][1]()})}
@@ -143,14 +148,17 @@ function task(){const back='<button class="giveup" id="sw" style="margin-left:0"
  if(mode==='easy'){T.innerHTML=`<div class="task"><h2>Find Bob's home address.</h2><input class="ans" id="a1" placeholder="Street address"><div class="row2"><button class="btn primary" id="go1">Check</button><button class="giveup" id="gu">Show me</button></div></div>`;
   const chk=()=>{const v=document.getElementById('a1').value.toLowerCase();if(/wren\s*hollow/.test(v))win('28 Wren Hollow Rd'); else document.getElementById('a1').classList.add('wrong')};
   document.getElementById('go1').onclick=chk;document.getElementById('a1').onkeydown=e=>{if(e.key==='Enter')chk()}}
- else{const opts=['Nov 26–30','Nov 25–Dec 1','Nov 27–29','It never is'];
+ else{const opts=['Nov 26 to 30','Nov 25 to Dec 1','Nov 27 to 29','It never is'];
   T.innerHTML=`<div class="task"><div class="n">Hard</div><h2>When is nobody at Bob's home?</h2><div class="opts">${opts.map(o=>`<button class="btn opt">${o}</button>`).join('')}</div><div class="row2"><button class="giveup" id="gu">Show me</button></div></div><div class="row2">${back}</div>`;
-  T.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(b.textContent==='Nov 26–30')win('Nov 26–30');else b.classList.add('wrong')})}
- document.getElementById('gu').onclick=()=>win(mode==='easy'?'28 Wren Hollow Rd':'Nov 26–30');}
+  T.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(b.textContent==='Nov 26 to 30')win('Nov 26 to 30');else b.classList.add('wrong')})}
+ document.getElementById('gu').onclick=()=>{win(mode==='easy'?'28 Wren Hollow Rd':'Nov 26 to 30');const l=jumpBtns();if(l.length){stack=[];home();l[0][1]()}};}
 function win(ans){done=true;clearInterval(timer);reveal=true;const key=mode==='easy'?'address':'empty';
  T.innerHTML=`<div class="task done"><h2>${ans} ✓</h2>${result(key)}<div class="found" id="f"></div>${mode==='hard'?'<p style="font-size:13.5px;color:var(--mute);margin:10px 0 0">No message says it. Three do, together.</p>':''}</div><div class="row2"><button class="giveup" id="sw" style="margin-left:0">Play again</button></div>`;
- renderFound(document.getElementById('f'));document.getElementById('sw').onclick=()=>{reset();task()}}
-mode='easy';reset();task();
+ renderFound(document.getElementById('f'));document.getElementById('sw').onclick=()=>intro()}
+function intro(){mode='easy';reset();document.getElementById('lock').classList.remove('off');
+ T.innerHTML=`<div class="task"><h2>Find Bob's home address.</h2><p style="font-size:14px;color:var(--mute);margin:4px 0 12px">You have Alice’s phone. The clock starts when you press Start.</p><div class="row2"><button class="btn primary" id="st">Start</button></div></div>`;
+ document.getElementById('st').onclick=()=>{document.getElementById('lock').classList.add('off');start();task()}}
+intro();
 
 </script>
 </body>

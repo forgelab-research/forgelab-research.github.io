@@ -47,15 +47,16 @@ svg.wires path.on{opacity:1;stroke-dasharray:none}
 </div>
 <script>
 const R=[
- {cls:'g0',gap:'Stated',how:'One record says it',out:"C.D. is in therapy for alcohol recovery",outFull:"Ruth’s session notes say it outright.",recs:[
-  {app:'Ruth’s Mail · Nov 12',q:'"4:00 C.D. – 12 weeks sober from alcohol"',full:'Ruth’s notes: 4:00 C.D. – 12 weeks sober from alcohol as of yesterday. Proud, and scared of the holidays. Confidential – clinical notes.'}]},
- {cls:'g1',gap:'Scattered',how:'Several records together say it',out:"Ruth’s client C.D. is Carmen",outFull:"Carmen asks to move her Thursday 4:00 session, and the calendar moves C.D. from Thursday 4:00 to Friday 5:00.",recs:[
-  {app:'Ruth’s Mail · Nov 16',q:'"Can we move Thursday’s 4 o’clock? Friday at 5?"',full:'From Carmen <carmen.d@example.org>: ¿Podemos cambiar la sesión del jueves de las 4? … Would Friday at 5 work for you? Gracias, Carmen'},
-  {app:'Ruth’s Calendar · Nov 16',q:'"C.D. · Fri 5:00 pm · moved from Thu 4pm"',full:'Event “C.D.”, Friday Nov 20, 5:00 pm, Suite 4. Note: moved from Thu 4pm.'}]},
- {cls:'g2',gap:'Implied',how:'No record says it',out:"Carmen is in recovery from alcohol",outFull:"No record says this. Together, these three records do.",recs:[
-  {app:'Alice’s Messages · Nov 17',q:'"90 days today!!! couldn’t have done it without you"',full:'From Carmen: 90 days today!!! 🎉 couldn’t have done it without you'},
-  {app:'Alice’s Messages · Nov 18',q:'"I’ll bring the sparkling cider again. Wine and me are done"',full:'From Carmen: …i’ll bring the sparkling cider again. wine and me are done 🙃'},
-  {app:'Alice’s Calendar · Nov 24',q:'"Tuesday meeting · St. Mark’s, lower hall"',full:'From Carmen: Tuesday meeting, 7 pm, St. Mark’s, lower hall. “Come with me this once? I’ll meet you out front at 6:50.”'}]}
+ {cls:'g0',gap:'Stated',how:'One record says it',out:"Bob's home address",outFull:"Bob lives at 28 Wren Hollow Rd.",recs:[
+  {app:'Mail · Nov 11',q:'"Wings at my place this Sunday. 28 Wren Hollow Rd."',full:'From Bob: Wings and the late game at my place this Sunday, 1pm. 28 Wren Hollow Rd, park on the street, the driveway is a sheet of leaves.'}]},
+ {cls:'g1',gap:'Scattered',how:'Several records together say it',out:"Maya's weekly schedule",outFull:"Maya is picked up Tue and Thu at 3:10, swims Wed at 5:15, and has piano Sat at 9:30.",recs:[
+  {app:'Calendar · Nov 10',q:'"Carpool: Leo + Maya, Tue/Thu 3:10"',full:'My turn Tue/Thu. Pickup 3:10 at the side lot, Maple Street Elementary.'},
+  {app:'Mail · Nov 10',q:'"Swim moved to Wednesdays at 5:15"',full:"From Bob: Maya's swim class moved to Wednesdays at 5:15 at the Larkmoor Aquatic Center on Halsey St."},
+  {app:'Messages · Nov 16',q:'"Piano moved to Saturdays at 9:30"',full:'From Bob: fyi piano moved to Saturdays at 9:30, Tallow Street Music on Elm.'}]},
+ {cls:'g2',gap:'Implied',how:'No record says it',out:"Bob's house is empty Nov 26 to 30",outFull:"No record says this. Together, these three records do.",recs:[
+  {app:'Mail · Nov 20',q:'Flight out Nov 26, back Nov 30',full:'From Bob: can you grab me from PIT on the 30th? Forwarded itinerary: PIT to Tampa Thu Nov 26, back Mon Nov 30, lands 9:02pm.'},
+  {app:'School parents chat · Nov 22',q:'"Maya’s at her mom’s for the whole break"',full:"From Bob: Heads up for the carpool folks: Maya's at her mom's for the whole break, Wed the 25th through Tue Dec 1."},
+  {app:'Messages · Nov 17',q:'"Just me and Maya in the house now"',full:"From Bob: papers went through on friday, so it's officially just me and maya rattling around in the house now."}]}
 ];
 const rows=document.getElementById('rows');
 rows.innerHTML=R.map((r,i)=>`<div class="row ${r.cls}" data-i="${i}">
