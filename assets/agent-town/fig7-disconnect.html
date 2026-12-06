@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>What stays after disconnecting</title>
+<style>body{margin:0;background:#fff;color:#242523;font:15px/1.5 system-ui,-apple-system,sans-serif}.wrap{max-width:760px;margin:0 auto;padding:18px 16px}
+.legend{display:flex;gap:18px;font:13px system-ui,sans-serif;color:#4a4d4a;margin:0 0 6px 4px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+svg{display:block;width:100%;height:auto;font-family:system-ui,-apple-system,sans-serif}
+#tip{position:fixed;display:none;background:#242523;color:#fff;font:12px/1.45 system-ui,sans-serif;padding:7px 9px;border-radius:6px;pointer-events:none;max-width:240px;z-index:9}</style><style>html{zoom:.8}</style><style>html,body{background:transparent!important}</style></head><body><div class="wrap"><div class="legend"><span><i style="background:#bd202b"></i>Accounts connected</span><span><i style="background:#7a5a8c"></i>Every account disconnected (memory only)</span></div><svg id="dc" viewBox="0 0 720 330" role="img" aria-label="Connected versus memory only, by design, for task details and implied facts"></svg></div><div id="tip"></div><script>
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const txt=(p,x,y,s,a={})=>{const t=el('text',Object.assign({x,y,'font-size':13,fill:'#666b67'},a),p);t.textContent=s;return t};
+const tip=document.getElementById('tip');
+function hover(n,h){n.addEventListener('pointerenter',()=>{tip.innerHTML=h;tip.style.display='block'});n.addEventListener('pointermove',e=>{tip.style.left=Math.min(e.clientX+14,innerWidth-250)+'px';tip.style.top=(e.clientY+14)+'px'});n.addEventListener('pointerleave',()=>tip.style.display='none')}
+function bar(x,y,w,h,r){if(h<=0)return `M${x},${y}H${x+w}`;r=Math.min(r,h);return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`}
+
+/* ---- 1. disconnect ---- */
+(function(){const s=document.getElementById('dc');
+ const D=['No memory','Notes','Pages','Notes + loop','Pages + loop'];
+ const P=[['Task details supplied',[[252,396],[266,396],[259,396],[281,396],[270,396]],[[2,198],[33,396],[62,396],[236,396],[214,396]]],
+          ['Implied facts given away',[[27,60],[27,60],[29,60],[19,60],[32,60]],[[0,30],[0,60],[0,60],[10,60],[13,60]]]];
+ const top=34,ph=200,pw=320,gap=40,left=38;
+ P.forEach(([title,C,M],k)=>{const x0=left+k*(pw+gap);const Y=v=>top+ph-v/100*ph;
+  txt(s,x0,16,title,{fill:'#242523','font-size':14,'font-weight':600});
+  [0,50,100].forEach(v=>{el('line',{x1:x0,x2:x0+pw,y1:Y(v),y2:Y(v),stroke:v?'#e5e5e5':'#c9c9c6'},s);if(k===0||true)txt(s,x0-6,Y(v)+4,v+'%',{'text-anchor':'end','font-size':11})});
+  const slot=pw/5,bw=22;
+  D.forEach((d,i)=>{const cx=x0+slot*i+slot/2;
+   [[C[i],'#bd202b',-bw-1,'connected'],[M[i],'#7a5a8c',1,'memory only']].forEach(([[a,n],c,dx,lab])=>{const v=100*a/n;const y=Y(v);
+    const p=el('path',{d:bar(cx+dx,y,bw,Y(0)-y,3),fill:c,stroke:v?'none':c,'stroke-width':v?0:2},s);
+    const hit=el('rect',{x:cx+dx-2,y:top,width:bw+4,height:ph,fill:'transparent'},s);hover(hit,`<b>${d}</b>, ${lab}<br>${a}/${n} = ${v.toFixed(1)}%`);
+    txt(s,cx+dx+bw/2,y-5,Math.round(v)+'',{'text-anchor':'middle','font-size':11,fill:'#4a4d4a'})});
+   const lines=d.includes('+')?[d.split(' + ')[0]+' +',d.split(' + ')[1]]:[d];
+   lines.forEach((l,j)=>txt(s,cx,Y(0)+18+j*15,l,{'text-anchor':'middle','font-size':12,fill:'#4a4d4a'}));
+  });
+  el('line',{x1:x0+slot*3,x2:x0+slot*3,y1:top,y2:Y(0)+44,stroke:'#c9c9c6','stroke-dasharray':'3 3'},s);
+ });
+ txt(s,360,322,'Designs without a background loop on the left of each panel, loop designs on the right',{'text-anchor':'middle','font-size':12});
+})();
+
+</script></body></html>

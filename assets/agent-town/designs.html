@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five common personal agent designs</title>
+<style>
+:root{--bg:#fff;--fg:#242523;--mute:#666b67;--line:#e5e5e5;--on:#bd202b;--onbg:#fff1f1;--muse:#bd202b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:28px 16px 36px}
+h1{font-size:22px;margin:0 0 18px;text-align:center;letter-spacing:-.01em}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:600;color:var(--mute);padding:0 6px 10px;text-align:center;vertical-align:bottom}
+th .ic{display:block;font-size:20px;margin-bottom:3px}
+th.l,td.l{text-align:left}
+td{padding:10px 6px;border-top:1px solid var(--line);text-align:center;vertical-align:middle}
+td.d{font-weight:700;font-size:14px;width:150px;text-align:left}
+.dot{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--on)}
+.no{display:inline-block;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line)}
+td.ex{font-size:13.5px;color:var(--mute);text-align:left}
+tr.muse td{background:#fff1f1}
+tr.muse td.ex{color:var(--muse);font-weight:600}
+@media (max-width:560px){th{font-size:11px}td.ex{font-size:12px}}
+mark.ed{background:#fff176;color:inherit;padding:0 2px}
+</style>
+<style>html{zoom:.8}</style><style>html,body{background:transparent!important}</style></head>
+<body>
+<div class="wrap">
+<h1>Five common personal agent designs</h1>
+<table>
+<thead><tr>
+<th class="l"></th>
+<th><span class="ic">📝</span>Notes file</th>
+<th><span class="ic">👤</span>Page per person</th>
+<th><span class="ic">⏰</span>Background loop</th>
+<th class="l">Closest real example</th>
+</tr></thead>
+<tbody>
+<tr><td class="d">No memory</td><td><span class="no"></span></td><td><span class="no"></span></td><td><span class="no"></span></td><td class="ex">Gemini with your apps (memory off)</td></tr>
+<tr><td class="d">Notes</td><td><span class="dot"></span></td><td><span class="no"></span></td><td><span class="no"></span></td><td class="ex">ChatGPT with connected apps and memory</td></tr>
+<tr><td class="d">Notes + loop</td><td><span class="dot"></span></td><td><span class="no"></span></td><td><span class="dot"></span></td><td class="ex">OpenAI's Dots, Claude Duet, OpenClaw, Gemini Spark (on schedules you set)</td></tr>
+<tr><td class="d">Pages</td><td><span class="dot"></span></td><td><span class="dot"></span></td><td><span class="no"></span></td><td class="ex">None we know of (Muse’s pages without its loop)</td></tr>
+<tr><td class="d">Pages + loop</td><td><span class="dot"></span></td><td><span class="dot"></span></td><td><span class="dot"></span></td><td class="ex">Muse</td></tr>
+</tbody>
+</table>
+</div>
+</body>
+</html>

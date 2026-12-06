@@ -1,0 +1,4 @@
+<figure class="embed">
+  <iframe src="{{ include.src | prepend: '/assets/' | relative_url }}" title="{{ include.title | escape }}" loading="lazy" scrolling="no"></iframe>
+  {% if include.caption %}<figcaption>{{ include.caption }}</figcaption>{% endif %}
+</figure>

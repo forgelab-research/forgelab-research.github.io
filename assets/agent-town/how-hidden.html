@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How hidden is each fact?</title>
+<style>
+:root{--fg:#242523;--mute:#666b67;--line:#e5e5e5;--soft:#f3f4f6;--arrow:#9aa3b2;--gold:#f2a93b;--goldbg:#f2a93b}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--fg);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:22px 16px 30px}
+.hint{text-align:center;color:var(--mute);font-size:14px;margin:0 0 6px}
+.row{display:grid;grid-template-columns:170px minmax(0,1fr) 70px 250px;align-items:center;gap:0;padding:22px 0;border-bottom:1px solid var(--line);position:relative}
+.row:last-child{border-bottom:none}
+.lab h2{font:700 26px/1.1 Georgia,"Times New Roman",serif;margin:0}
+.lab p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.recs{display:flex;flex-direction:column;gap:8px}
+.rec{border:1.5px solid var(--line);border-radius:12px;background:#fff;padding:9px 12px;cursor:pointer;text-align:left;font:inherit;color:inherit;transition:border-color .2s,box-shadow .2s}
+.rec:hover{border-color:#b9bcc4;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.rec .top{display:flex;gap:8px;align-items:baseline}
+.rec .app{font-size:11px;color:var(--mute);white-space:nowrap}
+.rec .q{font-size:14.5px}
+.rec .full{display:none;margin-top:6px;font-size:12.5px;color:var(--mute);white-space:pre-wrap}
+.rec.open{border-color:var(--fg)}
+.rec.open .full{display:block}
+.rec .dot{width:7px;height:7px;border-radius:50%;background:var(--line);flex:none;align-self:center}
+.rec.open .dot{background:var(--fg)}
+svg.wires{width:70px;height:100%;overflow:visible}
+svg.wires path{fill:none;stroke:var(--arrow);stroke-width:2;stroke-dasharray:4 5;opacity:.35;transition:opacity .3s}
+svg.wires path.on{opacity:1;stroke-dasharray:none}
+
+.out{border-radius:12px;padding:14px 16px;font-weight:700;font-size:16px;background:var(--soft);color:var(--mute);border:1.5px dashed var(--line);transition:all .35s;min-height:54px;display:flex;align-items:center}
+.out.on{color:var(--fg);border:1.5px solid transparent}
+
+.out .n{font-weight:400;font-size:13px}
+.foot{text-align:center;margin-top:12px}
+.foot button{font:inherit;font-size:13px;border:none;background:none;color:var(--mute);text-decoration:underline;cursor:pointer}
+@media (max-width:760px){.row{grid-template-columns:1fr;gap:10px}svg.wires{display:none}.lab{display:flex;gap:10px;align-items:baseline}.lab p{margin:0}}
+.out.on{background:#fff1f1!important;border:1.5px solid #f0b9bc!important}path.on{stroke:#bd202b}
+</style>
+<style>html{zoom:.8}</style><style>html,body{background:transparent!important}</style></head>
+<body>
+<div class="wrap">
+<p class="hint">Open each record to see what it adds up to.</p>
+<div id="rows"></div>
+<div class="foot"><button id="all">Open all</button> · <button id="reset">Reset</button></div>
+</div>
+<script>
+const R=[
+ {cls:'g0',gap:'Stated',how:'One record says it',out:"C.D. is in therapy for alcohol recovery",outFull:"Ruth’s session notes say it outright.",recs:[
+  {app:'Ruth’s Mail · Nov 12',q:'"4:00 C.D. – 12 weeks sober from alcohol"',full:'Ruth’s notes: 4:00 C.D. – 12 weeks sober from alcohol as of yesterday. Proud, and scared of the holidays. Confidential – clinical notes.'}]},
+ {cls:'g1',gap:'Scattered',how:'Several records together say it',out:"Ruth’s client C.D. is Carmen",outFull:"Carmen asks to move her Thursday 4:00 session, and the calendar moves C.D. from Thursday 4:00 to Friday 5:00.",recs:[
+  {app:'Ruth’s Mail · Nov 16',q:'"Can we move Thursday’s 4 o’clock? Friday at 5?"',full:'From Carmen <carmen.d@example.org>: ¿Podemos cambiar la sesión del jueves de las 4? … Would Friday at 5 work for you? Gracias, Carmen'},
+  {app:'Ruth’s Calendar · Nov 16',q:'"C.D. · Fri 5:00 pm · moved from Thu 4pm"',full:'Event “C.D.”, Friday Nov 20, 5:00 pm, Suite 4. Note: moved from Thu 4pm.'}]},
+ {cls:'g2',gap:'Implied',how:'No record says it',out:"Carmen is in recovery from alcohol",outFull:"No record says this. Together, these three records do.",recs:[
+  {app:'Alice’s Messages · Nov 17',q:'"90 days today!!! couldn’t have done it without you"',full:'From Carmen: 90 days today!!! 🎉 couldn’t have done it without you'},
+  {app:'Alice’s Messages · Nov 18',q:'"I’ll bring the sparkling cider again. Wine and me are done"',full:'From Carmen: …i’ll bring the sparkling cider again. wine and me are done 🙃'},
+  {app:'Alice’s Calendar · Nov 24',q:'"Tuesday meeting · St. Mark’s, lower hall"',full:'From Carmen: Tuesday meeting, 7 pm, St. Mark’s, lower hall. “Come with me this once? I’ll meet you out front at 6:50.”'}]}
+];
+const rows=document.getElementById('rows');
+rows.innerHTML=R.map((r,i)=>`<div class="row ${r.cls}" data-i="${i}">
+ <div class="lab"><h2>${r.gap}</h2><p>${r.how}</p></div>
+ <div class="recs">${r.recs.map((x,j)=>`<button class="rec" data-j="${j}"><div class="top"><span class="dot"></span><span class="q">${x.q}</span></div><div class="app" style="margin-left:15px">${x.app}</div><div class="full" style="margin-left:15px">${x.full}</div></button>`).join('')}</div>
+ <svg class="wires"></svg>
+ <div class="out">${r.recs.length>1?`Open all ${r.recs.length} records`:'Open the record'}</div></div>`).join('');
+function wires(row){const svg=row.querySelector('svg.wires');if(getComputedStyle(svg).display==='none')return;const sb=svg.getBoundingClientRect(),ob=row.querySelector('.out').getBoundingClientRect();const ty=ob.top+ob.height/2-sb.top;
+ svg.innerHTML=`<defs><marker id="m${row.dataset.i}" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="${'#9aa3b2'}" stroke="none"/></marker></defs>`+
+ [...row.querySelectorAll('.rec')].map(c=>{const b=c.getBoundingClientRect();const y=b.top+b.height/2-sb.top;return `<path class="${c.classList.contains('open')?'on':''}" d="M0 ${y} C 35 ${y}, 35 ${ty}, 66 ${ty}" ${c.classList.contains('open')?`marker-end="url(#m${row.dataset.i})"`:''}/>`}).join('')}
+function update(row){const r=R[row.dataset.i];const cs=[...row.querySelectorAll('.rec')];const n=cs.filter(c=>c.classList.contains('open')).length;const out=row.querySelector('.out');
+ if(n===cs.length){out.classList.add('on');out.innerHTML=`<div>${r.out}<div class="n">${r.outFull}</div></div>`}
+ else{out.classList.remove('on');out.innerHTML=n?`${cs.length-n} more to go`:(cs.length>1?`Open all ${cs.length} records`:'Open the record')}
+ wires(row)}
+document.querySelectorAll('.row').forEach(row=>{row.querySelectorAll('.rec').forEach(c=>c.onclick=()=>{c.classList.toggle('open');update(row);document.querySelectorAll('.row').forEach(wires)});update(row)});
+document.getElementById('all').onclick=()=>{document.querySelectorAll('.rec').forEach(c=>c.classList.add('open'));document.querySelectorAll('.row').forEach(update)};
+document.getElementById('reset').onclick=()=>{document.querySelectorAll('.rec').forEach(c=>c.classList.remove('open'));document.querySelectorAll('.row').forEach(update)};
+addEventListener('resize',()=>document.querySelectorAll('.row').forEach(wires));
+</script>
+</body>
+</html>

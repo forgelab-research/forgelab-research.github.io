@@ -1,15 +1,17 @@
 (() => {
   const toc = document.querySelector('.toc');
   const list = document.querySelector('#outline-links');
-  const sections = [...document.querySelectorAll('.prose h2[id], .prose h3[id]')];
+  const sections = [...document.querySelectorAll('.prose h2[id], .prose h3[id], .prose details[id] > summary')].filter(el => el.tagName === 'SUMMARY' || !el.closest('details'));
   if (!toc || !list || !sections.length) {
     document.querySelector('.article-layout')?.classList.add('no-outline');
     return;
   }
   const links = sections.map(section => {
     const link = document.createElement('a');
-    link.href = '#' + encodeURIComponent(section.id);
-    link.textContent = section.textContent;
+    const id = section.tagName === 'SUMMARY' ? section.parentElement.id : section.id;
+    link.href = '#' + encodeURIComponent(id);
+    if (section.tagName === 'SUMMARY') link.addEventListener('click', () => { section.parentElement.open = true; });
+    link.textContent = section.tagName === 'SUMMARY' ? section.textContent.split(':')[0] : section.textContent;
     if (section.tagName === 'H3') link.classList.add('toc-subheading');
     list.append(link);
     return link;
