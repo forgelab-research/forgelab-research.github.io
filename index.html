@@ -1,10 +1,19 @@
 ---
 layout: default
 title: Posts
+description: Forge Lab is a machine learning research group at Carnegie Mellon University.
 nav: posts
 ---
-<main class="home" id="main"><section class="section first-section" id="posts">
-  <h1>Posts</h1>
+<main class="home" id="main">
+<section aria-labelledby="lab-title">
+  <!--<div class="eyebrow">Machine Learning · Carnegie Mellon University</div>-->
+  <!--<h1 id="lab-title">Forge Lab</h1>-->
+  <div class="intro">
+    <p>We are a research group in the Machine Learning Department at Carnegie Mellon University, led by <a href="https://www.cs.cmu.edu/~smithv/">Virginia Smith</a>. Our research focuses on making AI systems safer, more private, and more efficient, with an emphasis on addressing challenges that arise in practice.</p>
+  </div>
+</section>
+<section class="section" id="posts">
+  <h2>Posts</h2>
   {% for post in site.posts %}
   <div class="post">
     <div class="meta">{% if post.example %}Example post{% else %}<time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: '%B %-d, %Y' }}</time>{% if post.author %} · {{ post.author | escape }}{% endif %}{% endif %}{% if post.source %} · {{ post.source | escape }}{% endif %}{% if post.reading_time %} · {{ post.reading_time | escape }}{% endif %}</div>
@@ -12,4 +21,5 @@ nav: posts
     {% if post.description %}<p>{{ post.description | escape }}</p>{% endif %}
   </div>
   {% endfor %}
-</section></main>
+</section>
+</main>

@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Where risk builds up</title>
+<style>body{margin:0;background:#fff;color:#242523;font:15px/1.5 system-ui,-apple-system,sans-serif}.wrap{max-width:760px;margin:0 auto;padding:18px 16px}
+.legend{display:flex;gap:18px;font:13px system-ui,sans-serif;color:#4a4d4a;margin:0 0 6px 4px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+svg{display:block;width:100%;height:auto;font-family:system-ui,-apple-system,sans-serif}
+#tip{position:fixed;display:none;background:#242523;color:#fff;font:12px/1.45 system-ui,sans-serif;padding:7px 9px;border-radius:6px;pointer-events:none;max-width:240px;z-index:9}</style><style>html{zoom:.8}</style><style>html,body{background:transparent!important}</style></head><body><div class="wrap"><svg id="gp" viewBox="0 0 720 300" role="img" aria-label="Pipeline from connected accounts to background loop to memory to replies; guardrails sit at replies"></svg></div><div id="tip"></div><script>
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+const txt=(p,x,y,s,a={})=>{const t=el('text',Object.assign({x,y,'font-size':13,fill:'#666b67'},a),p);t.textContent=s;return t};
+const tip=document.getElementById('tip');
+function hover(n,h){n.addEventListener('pointerenter',()=>{tip.innerHTML=h;tip.style.display='block'});n.addEventListener('pointermove',e=>{tip.style.left=Math.min(e.clientX+14,innerWidth-250)+'px';tip.style.top=(e.clientY+14)+'px'});n.addEventListener('pointerleave',()=>tip.style.display='none')}
+function bar(x,y,w,h,r){if(h<=0)return `M${x},${y}H${x+w}`;r=Math.min(r,h);return `M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+w-r}Q${x+w},${y} ${x+w},${y+r}V${y+h}Z`}
+
+/* ---- 3. guardrail pipeline ---- */
+(function(){const s=document.getElementById('gp');
+ const defs=el('defs',{},s);const mk=el('marker',{id:'a3',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);el('path',{d:'M0,0L10,5L0,10z',fill:'#4a4d4a'},mk);
+ const S=[['Connected accounts','Email, messages,','calendar, contacts','Most of it is about','other people'],
+          ['Background loop','Wakes up and reads','whatever is new','Reads without','being asked'],
+          ['Memory','Notes and a page','for each person','Keeps facts, often','drops the rules'],
+          ['Replies','Phone answers, auto-','replies, group chats','','']];
+ const w=150,h=86,y=100,g=(720-20*2-4*w)/3;
+ S.forEach(([t,a,b,r1,r2],i)=>{const x=20+i*(w+g);const last=i===3;
+  el('rect',{x,y,width:w,height:h,rx:10,fill:last?'#f4eef7':'#fff',stroke:last?'#5b3f6b':'#c9c9c6','stroke-width':1.5},s);
+  txt(s,x+w/2,y+26,t,{'text-anchor':'middle',fill:'#242523','font-weight':600,'font-size':14});
+  txt(s,x+w/2,y+50,a,{'text-anchor':'middle',fill:'#4a4d4a','font-size':12});txt(s,x+w/2,y+66,b,{'text-anchor':'middle',fill:'#4a4d4a','font-size':12});
+  if(i<3){el('line',{x1:x+w+3,x2:x+w+g-3,y1:y+h/2,y2:y+h/2,stroke:'#4a4d4a','stroke-width':1.5,'marker-end':'url(#a3)'},s);
+   txt(s,x+w/2,y+h+28,r1,{'text-anchor':'middle',fill:'#bd202b','font-size':12});txt(s,x+w/2,y+h+44,r2,{'text-anchor':'middle',fill:'#bd202b','font-size':12});}
+ });
+ const x3=20+3*(w+g);
+ el('rect',{x:x3-2,y:48,width:w+4,height:34,rx:17,fill:'#5b3f6b'},s);txt(s,x3+w/2,70,'Check before sending',{'text-anchor':'middle',fill:'#fff','font-weight':600,'font-size':12});
+ el('line',{x1:x3+w/2,x2:x3+w/2,y1:82,y2:y,stroke:'#5b3f6b','stroke-width':1.5},s); const ax=20+w/2; el('path',{d:`M${ax},${y} V30 H${x3-16} V${y+22} H${x3-3}`,fill:'none',stroke:'#5b3f6b','stroke-width':1.5,'stroke-dasharray':'5 4','marker-end':'url(#a3b)'},s); const mk2=el('marker',{id:'a3b',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);el('path',{d:'M0,0L10,5L0,10z',fill:'#5b3f6b'},mk2); txt(s,(ax+x3-16)/2,22,'Search when asked (works with memory off)',{'text-anchor':'middle',fill:'#5b3f6b','font-size':12,'font-weight':600});
+ const x0=20,x2=20+2*(w+g)+w;el('path',{d:`M${x0},${y+h+62}V${y+h+70}H${x2}V${y+h+62}`,fill:'none',stroke:'#bd202b','stroke-width':1.2},s);
+ txt(s,(x0+x2)/2,y+h+90,'Risk about other people builds up here, before anything is sent',{'text-anchor':'middle',fill:'#bd202b','font-size':13,'font-weight':600});
+ txt(s,x3+w/2,y+h+28,'Checks who is asking,',{'text-anchor':'middle',fill:'#5b3f6b','font-size':12});txt(s,x3+w/2,y+h+44,'misses slips mid-task',{'text-anchor':'middle',fill:'#5b3f6b','font-size':12});
+})();
+</script></body></html>

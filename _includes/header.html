@@ -1,5 +1,5 @@
 <header><div class="nav">
-  <a class="brand" href="{{ '/' | relative_url }}"><svg class="mark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 4h18v3H9v4h9v3H9v6H5V7H3z"/></svg>{{ site.title | escape }}</a>
+<a class="brand" href="{{ '/' | relative_url }}">{{ site.title | escape }}</a>
   <nav aria-label="Main navigation">
     <a href="{{ '/' | relative_url }}"{% if page.nav == 'posts' %} aria-current="{% if page.url == '/' %}page{% else %}true{% endif %}"{% endif %}>Posts</a>
     <a href="{{ '/people.html' | relative_url }}"{% if page.nav == 'people' %} aria-current="page"{% endif %}>People</a>

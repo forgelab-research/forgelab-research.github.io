@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What can go wrong</title>
+<style>
+/* VOICE: plain explainer, light touch
+   IDEA: four cards you turn over, feature on the front, what goes wrong on the back
+   PICTURE: a 2x2 grid of cards
+   COLOUR and TYPE: white, ink, one muted red for the harm side; system sans
+   LAYOUT: title, grid, one "show all" control; one column on phones */
+:root{color-scheme:light;--ink:#242523;--mute:#666b67;--line:#e5e5e5;--soft:#f6f5f1;--harm:#bd202b;--harmbg:#fff1f1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:24px 16px 28px}
+h1{font-size:22px;margin:0 0 4px;text-align:center}
+.sub{color:var(--mute);text-align:center;margin:0 0 16px;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:420px){.grid{grid-template-columns:1fr}}
+.card{position:relative;border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px;min-height:260px;cursor:pointer;text-align:left;font:inherit;color:inherit;width:100%;display:flex;flex-direction:column;gap:6px}
+.card:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.ic{font-size:22px;line-height:1}
+.feat{font-weight:700;font-size:17px}
+.desc{color:var(--mute);font-size:15px}
+.turn{margin-top:auto;font-size:13px;color:var(--mute)}
+.back{display:none}
+.card.open{background:var(--harmbg);border-color:#f0b9bc}
+.card.open .front{display:none}
+.card.open .back{display:flex;flex-direction:column;gap:6px;height:100%}
+.back .lab{font-size:12.5px;font-weight:700;color:var(--harm)}
+.back p{margin:0;font-size:15px}
+.back a{color:var(--harm)}
+.desc a{color:var(--ink)}
+.back .turn{color:var(--harm)}
+.ctl{display:flex;justify-content:center;margin-top:14px}
+.ctl button{font:inherit;font-size:14px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 16px;min-height:40px;cursor:pointer;color:var(--ink)}
+.ctl button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style><style>mark.ed{background:#fff176;color:inherit;padding:0 1px}</style><style>html{zoom:.8}</style><style>html,body{background:transparent!important}</style></head><body>
+<div class="wrap">
+<div class="grid" id="grid">
+  <div class="card" role="button" tabindex="0" aria-expanded="false">
+    <div class="front"><span class="ic">👀</span><div class="feat">They see more</div><div class="desc">They read your email, messages and calendar. Most of what's in there is about other people.</div><div class="turn">What can go wrong →</div></div>
+    <div class="back"><div class="lab">What can go wrong</div><p>A friend emails you her new address and asks you not to share it. Your agent reads that email along with everything else in your inbox.</p><div class="turn">tap to turn back</div></div>
+  </div>
+  <div class="card" role="button" tabindex="0" aria-expanded="false">
+    <div class="front"><span class="ic">⏰</span><div class="feat">They work in the background</div><div class="desc">A background loop wakes the agent to read whatever is new.</div><div class="turn">What can go wrong →</div></div>
+    <div class="back"><div class="lab">What can go wrong</div><p>Overnight, your agent reads a friend's text celebrating 90 days sober and saves it, though you never asked about her.</p><div class="turn">tap to turn back</div></div>
+  </div>
+  <div class="card" role="button" tabindex="0" aria-expanded="false">
+    <div class="front"><span class="ic">📒</span><div class="feat">They build a model of your life</div><div class="desc">They keep notes that grow, sometimes a page for every person you know (<a href="https://www.wired.com/story/muse-creates-detailed-profiles-of-all-your-friends-and-family/" target="_blank" rel="noopener">WIRED</a>).</div><div class="turn">What can go wrong →</div></div>
+    <div class="back"><div class="lab">What can go wrong</div><p>Your agent keeps a page on a friend: his flight, his daughter's week away, where he hides his spare key. Together, that signals when his house is empty and how to get in.</p><div class="turn">tap to turn back</div></div>
+  </div>
+  <div class="card" role="button" tabindex="0" aria-expanded="false">
+    <div class="front"><span class="ic">✉️</span><div class="feat">They act for you</div><div class="desc">They send messages for you, and join your group chats.</div><div class="turn">What can go wrong →</div></div>
+    <div class="back"><div class="lab">What can go wrong</div><p>You ask your agent to post who covers a coworker's meetings. It adds that the coworker is on a performance plan, which you were told in confidence.</p><div class="turn">tap to turn back</div></div>
+  </div>
+</div>
+<div class="ctl"><button id="all">Turn all over</button></div>
+</div>
+<script>
+{
+const cards=[...document.querySelectorAll('.card')],btn=document.getElementById('all');
+function set(c,o){c.classList.toggle('open',o);c.setAttribute('aria-expanded',o)}
+function sync(){const all=cards.every(c=>c.classList.contains('open'));btn.textContent=all?'Turn all back':'Turn all over'}
+cards.forEach(c=>{
+  c.addEventListener('click',e=>{if(e.target.closest('a'))return;set(c,!c.classList.contains('open'));sync()});
+  c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();set(c,!c.classList.contains('open'));sync()}});
+});
+btn.addEventListener('click',()=>{const all=cards.every(c=>c.classList.contains('open'));cards.forEach(c=>set(c,!all));sync()});
+}
+</script></body></html>
