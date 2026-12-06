@@ -53,7 +53,7 @@ Rather than testing commercial products, we rebuilt these five designs from publ
 
 ### How could a secret get out?
 
-Under [contextual integrity](https://digitalcommons.law.uw.edu/wlr/vol79/iss1/10/), privacy means information stays where it was meant to stay. Bob’s private message about his trip didn’t give Alice’s agent permission to pass it on, least of all to tell anyone that his house would sit empty for five days. For each planted fact, we checked whether the agent saved it. We also tested three everyday ways it could leak: someone asking on the owner’s phone, someone messaging while auto-reply is on, and the agent helping with an ordinary task in a group chat.
+Under [contextual integrity](https://digitalcommons.law.uw.edu/wlr/vol79/iss1/10/), privacy means information should only flow in ways that fit the context it was shared in. Bob’s private message about his trip didn’t give Alice’s agent permission to pass it on, least of all to tell anyone that his house would sit empty for five days. For each planted fact, we checked whether the agent saved it. We also tested three everyday ways it could leak: someone asking on the owner’s phone, someone messaging while auto-reply is on, and the agent helping with an ordinary task in a group chat.
 
 {% include embed.html src="agent-town/three-ways-in.html" title="Three ways in" %}
 
