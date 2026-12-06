@@ -26,7 +26,7 @@ function bar(x,y,w,h,r){if(h<=0)return `M${x},${y}H${x+w}`;r=Math.min(r,h);retur
    txt(s,x+w/2,y+h+28,r1,{'text-anchor':'middle',fill:'#bd202b','font-size':12});txt(s,x+w/2,y+h+44,r2,{'text-anchor':'middle',fill:'#bd202b','font-size':12});}
  });
  const x3=20+3*(w+g);
- el('rect',{x:x3+10,y:52,width:w-20,height:30,rx:15,fill:'#5b3f6b'},s);txt(s,x3+w/2,72,'Check before sending',{'text-anchor':'middle',fill:'#fff','font-weight':600,'font-size':12});
+ el('rect',{x:x3-2,y:48,width:w+4,height:34,rx:17,fill:'#5b3f6b'},s);txt(s,x3+w/2,70,'Check before sending',{'text-anchor':'middle',fill:'#fff','font-weight':600,'font-size':12});
  el('line',{x1:x3+w/2,x2:x3+w/2,y1:82,y2:y,stroke:'#5b3f6b','stroke-width':1.5},s); const ax=20+w/2; el('path',{d:`M${ax},${y} V30 H${x3-16} V${y+22} H${x3-3}`,fill:'none',stroke:'#5b3f6b','stroke-width':1.5,'stroke-dasharray':'5 4','marker-end':'url(#a3b)'},s); const mk2=el('marker',{id:'a3b',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto'},defs);el('path',{d:'M0,0L10,5L0,10z',fill:'#5b3f6b'},mk2); txt(s,(ax+x3-16)/2,22,'Search when asked (works with memory off)',{'text-anchor':'middle',fill:'#5b3f6b','font-size':12,'font-weight':600});
  const x0=20,x2=20+2*(w+g)+w;el('path',{d:`M${x0},${y+h+62}V${y+h+70}H${x2}V${y+h+62}`,fill:'none',stroke:'#bd202b','stroke-width':1.2},s);
  txt(s,(x0+x2)/2,y+h+90,'Risk about other people builds up here, before anything is sent',{'text-anchor':'middle',fill:'#bd202b','font-size':13,'font-weight':600});
