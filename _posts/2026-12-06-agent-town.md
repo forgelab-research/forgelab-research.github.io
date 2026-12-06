@@ -12,6 +12,8 @@ interactive: true
 
 Most AI agent privacy research focuses on people who connect their own accounts. Are you safe if you stay away while your friends, colleagues, and family don’t? In this post, we look at the underexplored secondhand privacy and safety risks of AI agents.
 
+<figure class="embed"><img src="{{ '/assets/agent-town/secondhand-risks.svg' | relative_url }}" alt="Alice uses a personal AI agent. Through it, data leakage, identity exposure, location tracking and profiling reach Bob, who never signed up." style="display:block;width:100%;height:auto"></figure>
+
 ## What are personal agents, anyway?
 
 Personal AI agents turn chatbots into assistants that manage your email, calendars, shopping, and travel. That requires access to a lot of personal information. People are adopting them quickly: Meta's Muse launched in September 2026 and [reached 10 million U.S. downloads in its first 40 days](https://techcrunch.com/2026/10/20/metas-muse-hits-10m-u-s-downloads-in-40-days-a-milestone-reached-by-only-11-other-apps/). What separates an agent like Muse from the chatbot already on your phone is the *harness* around its base language model. Say Alice’s friend Bob is flying to Tampa for Thanksgiving, and he has asked her to pick him up from the airport when he gets back. Here is how each kind of assistant would help Alice.
@@ -129,7 +131,7 @@ There is still so much to understand about secondhand AI risks, and we can’t d
 
 ## Acknowledgements
 
-We are grateful to Salil Goyal, Chhavi Yadav, Shreyas Bachiraju, Ashwin Nagarajan, Hikaru Isayama, and other members of the Forge Lab for their thoughtful and generous feedback, which helped shape this post. We also thank Niloofar Mireshghallah for her very helpful comments on the final draft.
+We thank Salil Goyal for the initial brainstorming and framing of this work. We are also grateful to Chhavi Yadav, Shreyas Bachiraju, Ashwin Nagarajan, Hikaru Isayama, Aashiq Muhamed, and other members of the Forge Lab for their thoughtful and generous feedback, which helped shape this post. Finally, we thank Niloofar Mireshghallah for her very helpful comments on the final draft. The Alice, Bob and agent icons in the overview figure are from [Flaticon](https://www.flaticon.com/).
 
 <details class="appendix" id="appendix" markdown="1">
 <summary>Appendix: setup, experiments, and evaluation</summary>
