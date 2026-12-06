@@ -21,11 +21,14 @@ h1{font-size:22px;margin:0 0 12px;text-align:center}
 .arrows{display:flex;gap:6px;margin-left:8px}
 .arrows button{font:inherit;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;font-size:16px}
 button:focus-visible{outline:2px solid var(--me);outline-offset:2px}
-.track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
-.track::-webkit-scrollbar{display:none}
-.slide{flex:0 0 100%;scroll-snap-align:start;display:grid;grid-template-columns:230px 60px 290px;justify-content:center;align-items:start;padding:4px 2px 12px}
+.track{display:grid;touch-action:pan-y}
+.slide{grid-area:1/1;visibility:hidden;display:grid;grid-template-columns:230px 60px 290px;justify-content:center;align-items:start;padding:4px 2px 12px}
 .cap{grid-column:1/-1;text-align:center;font-size:17px;font-weight:600;margin:2px 0 10px}
 @media (max-width:640px){.slide{grid-template-columns:290px;justify-items:center}.link{display:none}.src{margin-bottom:14px}}
+.slide.show{visibility:visible}
+.slide.show .cap,.slide.show .src,.slide.show .link,.slide.show .screen>*{animation:fade .35s ease both}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.slide.show .cap,.slide.show .src,.slide.show .link,.slide.show .screen>*{animation:none}}
 /* sources column */
 .src{display:flex;flex-direction:column;gap:10px;padding-top:56px}
 .src .lab{font-size:11.5px;color:var(--mute);text-transform:none}
@@ -155,15 +158,15 @@ mark{background:var(--bobbg);color:var(--bob);padding:0 2px;border-radius:3px}
 </div>
 <script>
 {
-const track=document.getElementById('track'),steps=[...document.querySelectorAll('.step')],n=steps.length;let cur=0,t;
+const track=document.getElementById('track'),steps=[...document.querySelectorAll('.step')],n=steps.length;let cur=0;
 function mark(){steps.forEach((b,j)=>b.classList.toggle('on',j===cur));document.querySelectorAll('.slide').forEach((s,j)=>s.classList.toggle('show',j===cur))}
-function go(i){cur=Math.max(0,Math.min(n-1,i));track.scrollTo({left:cur*track.clientWidth,behavior:'smooth'});mark()}
+function go(i){cur=Math.max(0,Math.min(n-1,i));mark()}
 steps.forEach(b=>b.onclick=()=>go(+b.dataset.i));
 document.getElementById('prev').onclick=()=>go(cur-1);
 document.getElementById('next').onclick=()=>go(cur+1);
-track.addEventListener('scroll',()=>{clearTimeout(t);t=setTimeout(()=>{cur=Math.round(track.scrollLeft/track.clientWidth);mark()},80)});
+let x0=null;track.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});
+track.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0;x0=null;if(Math.abs(dx)>40)go(cur+(dx<0?1:-1))});
 window.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(cur+1);if(e.key==='ArrowLeft')go(cur-1)});
-window.addEventListener('resize',()=>track.scrollTo({left:cur*track.clientWidth}));
 mark();
 }
 </script>
