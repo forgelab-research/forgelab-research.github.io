@@ -6,3 +6,43 @@
 
 .prose figure.embed{margin:34px -40px;padding:0}.prose figure.embed iframe{display:block;width:100%;height:480px;border:1px solid var(--line);border-radius:8px;background:#fff}.prose figure.embed figcaption{font:13px/1.5 system-ui,sans-serif;color:var(--muted);margin:10px 4px 0}.prose details.appendix{margin:56px 0 0;border-top:1px solid var(--line);padding-top:22px}.prose details.appendix>summary{cursor:pointer;list-style:none;font:650 27px/1.3 system-ui,sans-serif;letter-spacing:-.035em}.prose details.appendix>summary::-webkit-details-marker{display:none}.prose details.appendix>summary::after{content:' ▸';color:var(--accent)}.prose details.appendix[open]>summary::after{content:' ▾'}.prose details.appendix{font-size:17px;line-height:1.7}.prose details.appendix h3{font-size:20px;margin-top:30px}.prose details.appendix h4{font:650 16px/1.4 system-ui,sans-serif;margin:22px 0 4px}.prose h3{font-size:21px;line-height:1.3}@media(max-width:800px){.prose figure.embed{margin:28px 0}}
 
+.lab-banner {
+  background: var(--wash);
+  border-radius: 6px;
+  border-left: 4px solid var(--accent);
+  padding: 40px 36px;
+}
+
+.lab-banner .eyebrow {
+  font-size: 11px;
+  letter-spacing: .12em;
+  margin-bottom: 16px;
+}
+
+.lab-banner h1 {
+  font-size: clamp(30px, 4vw, 42px);
+  line-height: 1.2;
+  font-weight: 670;
+  letter-spacing: -.035em;
+  margin: 0 0 20px;
+  max-width: 760px;
+}
+
+.lab-banner .intro {
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.lab-banner .intro p {
+  margin: 0;
+}
+
+main.home {
+  padding-top: 36px;
+}
+
+@media (max-width: 600px) {
+  .lab-banner {
+    padding: 28px 22px;
+  }
+}
