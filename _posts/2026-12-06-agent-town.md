@@ -8,7 +8,7 @@ permalink: /blog/secondhand-safety-risks.html
 interactive: true
 ---
 
-{% include takeaway.html title="In short" text="Personal AI agents make it possible for people to learn sensitive information about you, *even if you don’t use agents yourself.*" %}
+{% include takeaway.html title="TL;DR" text="Personal AI agents make it possible for people to learn sensitive information about you, *even if you don’t use agents yourself.*" %}
 
 Most AI agent privacy research focuses on people who connect their own accounts. Are you safe if you stay away while your friends, colleagues, and family don’t? In this post, we look at the underexplored secondhand privacy and safety risks of AI agents.
 
