@@ -10,7 +10,7 @@ interactive: true
 
 {% include takeaway.html title="TL;DR" text="Personal AI agents make it possible for people to learn sensitive information about you, *even if you don’t use agents yourself.*" %}
 
-Most AI agent privacy research focuses on people who connect their own accounts. Are you safe if you stay away while your friends, colleagues, and family don’t? In this post, we look at the underexplored secondhand privacy and safety risks of AI agents.
+Most privacy research on AI agents focuses on the people who use them. Are you safe if you stay away while your friends, colleagues, and family don’t? In this post, we look at the underexplored secondhand privacy and safety risks of AI agents.
 
 <figure class="embed"><img src="{{ '/assets/agent-town/secondhand-risks.svg' | relative_url }}" alt="Alice uses a personal AI agent. Through it, data leakage, identity exposure, location tracking and profiling reach Bob, who never signed up." style="display:block;width:100%;height:auto"></figure>
 

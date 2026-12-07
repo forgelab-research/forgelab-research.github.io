@@ -11,7 +11,7 @@ layout: default
     <div class="byline">{% if page.author %}{{ page.author | escape }} · {% endif %}{% if page.example %}Example draft{% else %}<time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: '%B %-d, %Y' }}</time>{% endif %}{% if page.reading_time %} · {{ page.reading_time | escape }}{% endif %}</div>
     <div class="prose">{{ content }}</div>
     {% if page.example %}<p class="draft">Illustrative article created for this website template. Review before publication.</p>{% endif %}
-    <a href="{{ '/' | relative_url }}">← Back to posts</a>
+    <a href="{{ '/' | relative_url }}" style="display:inline-block;margin-top:44px">← Back to posts</a>
   </article>
 </main>
 <script src="{{ '/assets/outline.js' | relative_url }}" defer></script>

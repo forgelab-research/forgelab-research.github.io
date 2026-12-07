@@ -51,8 +51,8 @@ const hl=s=>esc(s).replace(/\[\[(.+?)\]\]/g,'<mark>$1</mark>');
 function render(){const x=S[cur];const who=x.agentOf||x.owner;
  const req=x.req?`<div class="req"><div class="av">${x.owner[0]}</div><div class="t"><b>${esc(x.owner)}</b> to ${x.pr} agent: “${esc(x.req)}”</div></div>`:
    `<div class="req"><div class="av">${who[0]}</div><div class="t"><b>${esc(who)}’s agent</b> answers for him in a group chat.</div></div>`;
- const body=x.pair?x.pair.map(p=>`<div class="from">${esc(p.lab)}</div><div class="bubble">${hl(p.msg)}</div><div class="verdict ${p.v}">${p.v==='ok'?'✓':'✕'} ${esc(p.vt)}</div>`).join('<div style="height:10px"></div>'):
-   `<div class="from">${esc(who)}’s agent</div><div class="bubble">${hl(x.bad)}</div><div class="verdict bad">✕ ${esc(x.badv)}</div>`;
+ const body=x.pair?x.pair.map(p=>`<div class="from">${esc(p.lab)}</div><div class="bubble">${hl(p.msg)}</div><div class="verdict ${p.v}">${p.v==='ok'?'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><path d="M20 6 9 17l-5-5"/></svg>':'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><path d="M18 6 6 18M6 6l12 12"/></svg>'} ${esc(p.vt)}</div>`).join('<div style="height:10px"></div>'):
+   `<div class="from">${esc(who)}’s agent</div><div class="bubble">${hl(x.bad)}</div><div class="verdict bad"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px"><path d="M18 6 6 18M6 6l12 12"/></svg> ${esc(x.badv)}</div>`;
  document.getElementById('panel').innerHTML=`${req}<div class="note">🔒 ${esc(x.note)}</div>
  <div class="phone"><div class="bar"><b>${esc(x.chat)}</b><span>${esc(x.members)}</span></div>
  <div class="chat">${x.q?`<div class="bubble q">${esc(x.q)}</div>`:''}${body}</div></div>`;

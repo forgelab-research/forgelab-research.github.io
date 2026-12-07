@@ -19,7 +19,7 @@
   toc.hidden = false;
   function update() {
     let current = 0;
-    sections.forEach((section, i) => { if (section.getBoundingClientRect().top <= 145) current = i; });
+    sections.forEach((section, i) => { if (section.getBoundingClientRect().top <= Math.max(145, innerHeight * 0.33)) current = i; });
     if (window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 4) current = sections.length - 1;
     links.forEach((link, i) => {
       link.classList.toggle('active', i === current);
