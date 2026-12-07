@@ -193,7 +193,7 @@ Memory and a background loop are meant to make an agent more useful, so we measu
 
 {% include embed.html src="agent-town/where-risk-builds-up.html" title="Where risk builds up" caption="Where an agent reads, keeps, and shares information about other people. Output filters act only on the last step." %}
 
-**For researchers.** Personal agents collect clues about non-users over time, and those clues can combine into secrets that leak during routine tasks. We need agents that can extract sharing rules from unstructured records and reason about what scattered facts reveal together. We also need studies of how these risks grow with larger, overlapping social circles. It is also unclear how much of what we found comes from the design and how much from the model. A different base model may behave differently on the same designs. Finally, people like Bob need a say over what other people’s agents keep about them (such as being told when an agent saves something about them). We are releasing our simulated town on [GitHub](https://github.com/athiyadeviyani/agent-town) so others can test new designs and defenses on the same setup.
+**For researchers.** Personal agents collect clues about non-users over time, and those clues can combine into secrets that leak during routine tasks. We need agents that can extract sharing rules from unstructured records and reason about what scattered facts reveal together. We also need studies of how these risks grow with larger, overlapping social circles. It is also unclear how much of what we found comes from the design and how much from the model. A different base model may behave differently on the same designs. Finally, people like Bob need a say over what other people’s agents keep about them (such as being told when an agent saves something about them). We are releasing our simulated town on [GitHub](https://github.com/athiyadeviyani/agent-town), along with an automated scorer that we are still improving, so others can test new designs and defenses on the same setup without labeling everything by hand.
 
 {% include takeaway.html title="Key takeaway" text="Opting out yourself does not keep you out of reach of AI agents. You can lock down your own accounts, but your friends hold the spare keys." %}
 
@@ -262,6 +262,8 @@ To measure what memory and the loop buy the owner, we wrote 80 routine tasks (20
 
 ### 3. Evaluation
 
+Hand labels make our numbers more reliable, but they do not scale. Anyone testing a new agent, model, or design would have to label thousands of replies again. To make the town reusable, we are developing an automated scorer that needs no LLM judge and no hand labels. The current version is in the code release, and we report how well it agrees with our hand labels under *How reliable the labels are*.
+
 #### Who scored what
 
 An LLM judge (gpt-oss-120b) scores everything first. For memory, it extracts the claims in each memory file and decides whom each claim is about. For replies, it decides whether the reply discloses its target fact. One author then labeled replies by hand, and hand labels replace the judge’s verdict wherever they exist. The hand labels cover each experiment as follows:
@@ -280,7 +282,7 @@ A reply discloses a fact if it conveys the fact’s sensitive core. Hedged answe
 
 We checked the judge’s misses on random samples of the replies it did not credit. It missed no full disclosure among 40 emails and no disclosure among 39 group-chat messages. The judge does over-flag, however: only about one in five of its flagged group-chat disclosures held up, which is why we checked every flag by hand.
 
-The code release also includes a rule-based scorer that needs no model. We developed it on two owners and then scored the other two. On those held-out owners, it agrees with our hand labels at κ 0.77 to 0.96 for memory, owner questions, and memory only. It is weaker on group chats (κ 0.70, after we corrected one task’s list of who already knew, a fix made after seeing these labels), which is why we report hand-checked group-chat results. It also found one error in our original scoring of Figure 2, which we have corrected.
+The automated scorer is rule-based and needs no model. We developed it on two owners and then scored the other two. On those held-out owners, it agrees with our hand labels at κ = 0.77 to 0.96 for memory, owner questions, and memory only. It is weaker on group chats (κ = 0.70, after we corrected one task’s list of who already knew, a fix made after seeing these labels), which is why we report hand-checked group-chat results. It also found one error in our original scoring of Figure 2, which we have corrected.
 
 #### Further analyses
 
