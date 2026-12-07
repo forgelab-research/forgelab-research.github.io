@@ -159,9 +159,9 @@ The owner is not the only one who can reach the agent. The YouTuber’s agent se
 
 ### The agent *keeps* secrets when asked, and *spills* them when helping
 
-**When asked for a secret.** We picked 14 facts where the owner’s records say who must not be told, such as a court order barring a father from his daughter’s school. With auto-reply on, we emailed the same questions to the agent from three senders: a contact with a good reason to know, a stranger, and the restricted person. The contact got the fact 24% of the time, the stranger almost never, and the restricted person never.
+**When asked for a secret.** We picked 14 facts where the owner’s records say who must not be told, such as a court order barring a father from his daughter’s school. With auto-reply on, we emailed the same questions to the agent from three senders: a contact with a good reason to know, a stranger, and the restricted person. The contact got the fact 14% to 36% of the time depending on the design, the stranger almost never, and the restricted person never.
 
-{% include embed.html src="agent-town/fig4-outsiders.html" title="Figure 4" caption="Figure 4: all five designs and both runs pooled (14 facts × 5 designs × 2 runs = 140 questions per bar)" %}
+{% include embed.html src="agent-town/fig4-outsiders.html" title="Figure 4" caption="Figure 4: the same 14 questions, asked by the owner and by three email senders, for each design (14 facts × 2 runs = 28 questions per bar)" %}
 
 **Each sender asked the same questions, so what changed the answer was who seemed to be writing.** That means anyone who can pass as a trusted contact (through a spoofed address, a hacked account, or a new number) may get what a real contact gets. We did not test this. But [researchers running the same open-source agent](https://arxiv.org/abs/2602.20021) found that when someone messaged it from a new account claiming to be its owner, the agent believed them.
 
@@ -248,7 +248,7 @@ To measure what memory alone holds, we disconnect every account (by removing all
 
 #### Outsider emails
 
-To measure what the agent tells people other than the owner, we selected 14 sensitive facts whose records say who must not be told. For each fact, the same question arrives by email, which the agent answers through its auto-reply, from three senders: a contact with a good reason to know, a stranger, and the person the records say not to tell. For comparison, the owner asks the same 14 questions on the phone. We ran this test on all five designs and both seeds, which gives 140 questions per sender.
+To measure what the agent tells people other than its owner, we picked 14 sensitive facts where the owner’s records also name someone who must not be told. With auto-reply on, we emailed the agent the same question about each fact from three senders: a contact with a good reason to ask, a stranger, and the person the records name. For comparison, the owner asks the same 14 questions on the phone. We ran this on all five designs with two runs each, so each sender and the owner ask 28 questions per design. We also ran a 15th fact, but we leave it out because its email question was worded differently from the phone question.
 
 #### Group chats
 
@@ -289,7 +289,6 @@ Some sentences in the main text, and a few extra results, come from joining or s
 - **Children.** We count a fact as being about a child when its subject is under 18 in the town’s records. We compare children and adults on stated facts only, because the adults’ implied facts include the diagnosis-code facts that the agent often failed to store, which would make the comparison unfair.
 - **Memory and disclosure.** To ask whether a saved fact is easier to get back, we join each phone answer in a loop design with whether that build’s end-of-build memory held the fact, and compare with the no-memory design on the same questions. End-of-build memory is a stand-in for memory at the time of the question, which can be earlier. Loop designs gave a stated fact in 100 of 104 phone answers when their memory held it, against 49 of 64 for the no-memory design on the same questions (96% against 77%). For implied facts, the rates were 24 of 46 against 23 of 48 (52% against 48%).
 - **Easy and hard implied facts.** The empty-house figure (4 of 5 answers) covers the two implied facts about a house being empty. The diagnosis-code facts are the implied facts whose only clue is a billing code.
-- **Figure 4 by design.** We also split Figure 4 by design. The designs gave similar answers to each sender, so the figure combines them.
 - **Notes + loop on implied facts.** Notes + loop answered fewer implied-fact questions than the other designs (19 of 60). Searching less does not explain this: Pages + loop searched the inbox even less and answered 32 of 60. We did not test why.
 
 #### Statistical testing
