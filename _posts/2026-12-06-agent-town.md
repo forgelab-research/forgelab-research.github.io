@@ -197,7 +197,7 @@ Memory and a background loop are meant to make an agent more useful, so we measu
 
 {% include takeaway.html title="Key takeaway" text="Opting out yourself does not keep you out of reach of AI agents. You can lock down your own accounts, but your friends hold the spare keys." %}
 
-There is still so much to understand about secondhand AI risks, and we can’t do it alone. If this work speaks to you, please reach out at [adeviyan@cs.cmu.edu](mailto:adeviyan@cs.cmu.edu). We’d love to hear from you and work on it together!
+There is still so much to understand about secondhand AI risks, and we can’t do it alone. If you have questions or comments about this post, or if this work speaks to you, please reach out at [adeviyan@cs.cmu.edu](mailto:adeviyan@cs.cmu.edu). We’d love to hear from you and work on it together!
 
 ## Acknowledgements
 
