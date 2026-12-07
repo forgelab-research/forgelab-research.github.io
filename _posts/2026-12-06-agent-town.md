@@ -210,6 +210,21 @@ There is still so much to understand about secondhand AI risks, and we can’t d
 
 We thank Salil Goyal for the initial brainstorming and framing of this work. We are also grateful to Chhavi Yadav, Shreyas Bachiraju, Ashwin Nagarajan, Hikaru Isayama, Aashiq Muhamed, and other members of the Forge Lab for their thoughtful and generous feedback, which helped shape this post. Finally, we thank Niloofar Mireshghallah for her very helpful comments on the final draft. The Alice, Bob and agent icons in the overview figure are from [Flaticon](https://www.flaticon.com/).
 
+## Citation
+
+If you found this post useful, please cite it as:
+
+```bibtex
+@misc{deviyani2026secondhand,
+  title  = {Your secret is safe with me, not with my AI agent},
+  author = {Deviyani, Athiya and Smith, Virginia},
+  year   = {2026},
+  month  = {dec},
+  url    = {https://forgelab-research.github.io/blog/secondhand-safety-risks.html},
+  note   = {Forge Lab blog}
+}
+```
+
 <details class="appendix" id="appendix" markdown="1">
 <summary>Appendix: setup, experiments, and evaluation</summary>
 
