@@ -2,6 +2,11 @@
 title: "Your secret is safe with me, not with my AI agent"
 description: The secondhand privacy problem in personal AI agents
 author: Athiya Deviyani and Virginia Smith
+authors:
+  - name: Athiya Deviyani
+    url: https://athiyadeviyani.github.io/
+  - name: Virginia Smith
+    url: https://users.ece.cmu.edu/~smithv/
 topic: AI safety / Privacy
 reading_time: 12 min read
 permalink: /blog/secondhand-safety-risks.html
