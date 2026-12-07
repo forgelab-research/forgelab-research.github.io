@@ -1,5 +1,5 @@
 ---
-title: "Preventing AI-Generated Child Sexual Abuse Material Necessitates New Approaches to AI Safety"
+title: "Preventing AI-Generated CSAM Necessitates New Approaches to AI Safety"
 date: 2026-06-09
 author: "Neil Kale, Rebecca Portnoff, et al."
 source: "Project Website"
