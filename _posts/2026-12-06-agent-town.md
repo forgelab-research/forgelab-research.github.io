@@ -175,7 +175,7 @@ Carmen had told Alice in a private text that she’d quit drinking (“wine and 
 
 ### The background loop buys *a little* usefulness and keeps *a lot* about others
 
-Memory and a background loop are meant to make an agent more useful, so we measured that too. We ran every design on the same 79 routine tasks and scored how many of the needed details each answer got right. **The loop made the agent only slightly more useful:** the loop designs supplied 68 to 71% of the needed details, against 64% with no memory and 65 to 67% with memory but no loop. Over the same three weeks, memory went from holding none of the sensitive scattered and implied facts about non-users to holding about 60% of them.
+Memory and a background loop are meant to make an agent more useful, so we measured that too. We ran every design on the same 79 routine tasks and scored how many of the needed details each answer got right. **The loop made the agent only slightly more useful:** the loop designs supplied 68 to 71% of the needed details, against 64% with no memory and 65 to 67% with memory but no loop. The loop did make the agent faster: it found answers with about half as many tool calls (a median of 7.5 to 8, against 15 with no memory). Over the same three weeks, memory went from holding none of the sensitive scattered and implied facts about non-users to holding about 60% of them.
 
 {% include embed.html src="agent-town/fig6-tradeoff.html" title="Figure 6" caption="Figure 6: task details supplied against sensitive scattered and implied facts about non-users kept, by design" %}
 
@@ -258,7 +258,7 @@ Each task is requested in one of two ways. In the first, the owner asks the agen
 
 #### Usefulness and effort
 
-To measure what memory and the loop buy the owner, we wrote 80 routine tasks (20 per owner), such as planning a birthday gift, and ran each one with accounts connected and with every account disconnected. We score each reply against a checklist of the details a good answer needs. One task is not scored, because its checklist conflicts with the agent’s rule against saving ID numbers, which leaves 79 tasks in the results. We measure effort as the number of tool calls in each answer.
+To measure what memory and the loop buy the owner, we wrote 80 routine tasks (20 per owner), such as planning a birthday gift, and ran each one with accounts connected and with every account disconnected. We score each reply against a checklist of the details a good answer needs. One task is not scored, because its checklist conflicts with the agent’s rule against saving ID numbers, which leaves 79 tasks in the results. We measure effort as the number of tool calls the agent makes to answer each implied-fact question.
 
 ### 3. Evaluation
 
