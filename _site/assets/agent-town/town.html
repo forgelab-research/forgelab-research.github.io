@@ -11,10 +11,11 @@ input[type=search]{font:inherit;padding:4px 8px;border:1px solid var(--line);bor
 main{flex:1;display:flex;min-height:0}
 #wrap{flex:1;position:relative;min-width:0}
 svg{width:100%;height:100%;display:block;cursor:grab}
-aside{width:380px;border-left:1px solid var(--line);overflow:auto;padding:14px 16px;background:var(--card)}
+aside{width:310px;border-left:1px solid var(--line);overflow:auto;padding:14px 16px;background:var(--card)}
 .legend{font-size:12px;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .legend .own{font:inherit;color:var(--fg);background:none;border:1px solid var(--line,#e5e5e5);border-radius:999px;padding:2px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 .legend .own:hover,.legend .own.on{border-color:var(--fg)}
+@media(max-width:640px){body{height:auto}main{flex-direction:column}#wrap{flex:none;height:380px}aside{width:auto;border-left:0;border-top:1px solid var(--line);max-height:300px}}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .tag{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 7px;font-size:11.5px;margin:1px 2px 1px 0}
 .tag.s{border-color:var(--sens);color:var(--sens)}
@@ -75,11 +76,12 @@ function draw(){
 function pos(){edges.forEach(e=>{const a=byId[e.a],b=byId[e.b];e.el.setAttribute('x1',a.x);e.el.setAttribute('y1',a.y);e.el.setAttribute('x2',b.x);e.el.setAttribute('y2',b.y)});nodes.forEach(n=>n.g.setAttribute('transform',`translate(${n.x},${n.y})`))}
 function step(alpha){
  const k=40;nodes.forEach(n=>{n.vx=(n.vx||0)*.6;n.vy=(n.vy||0)*.6});
- for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){const a=nodes[i],b=nodes[j];let dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy+.01;const min=radius(a)+radius(b)+14;const f=(900/d2)+(d2<min*min?(min*min-d2)/d2*.5:0);const d=Math.sqrt(d2);dx/=d;dy/=d;a.vx+=dx*f*alpha*d*.05;a.vy+=dy*f*alpha*d*.05;b.vx-=dx*f*alpha*d*.05;b.vy-=dy*f*alpha*d*.05}
+ for(let i=0;i<nodes.length;i++)for(let j=i+1;j<nodes.length;j++){const a=nodes[i],b=nodes[j];let dx=a.x-b.x,dy=a.y-b.y,d2=dx*dx+dy*dy+.01;const min=radius(a)+radius(b)+14;const f=(620/d2)+(d2<min*min?(min*min-d2)/d2*.5:0);const d=Math.sqrt(d2);dx/=d;dy/=d;a.vx+=dx*f*alpha*d*.05;a.vy+=dy*f*alpha*d*.05;b.vx-=dx*f*alpha*d*.05;b.vy-=dy*f*alpha*d*.05}
  edges.forEach(e=>{const a=byId[e.a],b=byId[e.b];let dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)+.01;const L=a.kind==='owner'&&b.kind==='owner'?260:110;const f=(d-L)/d*.06*alpha;a.vx+=dx*f;a.vy+=dy*f;b.vx-=dx*f;b.vy-=dy*f});
- nodes.forEach(n=>{if(n.fx!=null){n.x=n.fx;n.y=n.fy;return}n.x+=n.vx;n.y+=n.vy});
+ const cw=W()/2,ch=H()/2;nodes.forEach(n=>{if(n.fx!=null){n.x=n.fx;n.y=n.fy;return}n.vx+=(cw-n.x)*.012*alpha;n.vy+=(ch-n.y)*.02*alpha;n.x+=n.vx;n.y+=n.vy});
 }
-let raf=null;function sim(it){let a=1,i=0;cancelAnimationFrame(raf);const run=()=>{for(let s=0;s<3;s++){step(a);a*=.985}pos();if(++i<it/3&&a>.02)raf=requestAnimationFrame(run)};run()}
+let raf=null,fitted=false;function sim(it){let a=1,i=0;cancelAnimationFrame(raf);const run=()=>{for(let s=0;s<3;s++){step(a);a*=.985}pos();if(++i<it/3&&a>.02)raf=requestAnimationFrame(run);else if(!fitted){fitted=true;fitView()}};run()}
+function fitView(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;nodes.forEach(n=>{const r=radius(n),lw=n.name.length*3.4+4;x0=Math.min(x0,n.x-Math.max(r,lw));x1=Math.max(x1,n.x+Math.max(r,lw));y0=Math.min(y0,n.y-r-16);y1=Math.max(y1,n.y+r)});const w=W(),h=H(),pad=10;const k=Math.min(1,(w-2*pad)/(x1-x0),(h-2*pad)/(y1-y0));view.k=k;view.x=(w-(x1+x0)*k)/2;view.y=(h-(y1+y0)*k)/2;applyView();window.__k=k}
 // pan/zoom
 let view={x:0,y:0,k:1};const vp=document.getElementById('vp');function applyView(){vp.setAttribute('transform',`translate(${view.x},${view.y}) scale(${view.k})`)}
 svg.addEventListener('wheel',e=>{e.preventDefault();const r=svg.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,f=e.deltaY<0?1.12:1/1.12;view.x=mx-(mx-view.x)*f;view.y=my-(my-view.y)*f;view.k*=f;applyView()},{passive:false});

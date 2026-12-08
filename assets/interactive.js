@@ -8,8 +8,13 @@
       const doc = frame.contentDocument;
       if (!doc || !doc.body) return;
       // The frame is sized to its content, so it should never scroll.
-      doc.documentElement.style.overflow = 'hidden';
-      doc.body.style.overflow = 'hidden';
+      const narrow = frame.clientWidth <= 600;
+
+      doc.documentElement.style.overflow =
+        narrow ? 'auto' : 'hidden';
+
+      doc.body.style.overflow =
+        narrow ? 'auto' : 'hidden';
       const win = doc.defaultView;
       const clear = c => c === 'rgba(0, 0, 0, 0)' || c === 'transparent';
       let bottom = 0;

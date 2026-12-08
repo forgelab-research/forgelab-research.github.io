@@ -2,7 +2,12 @@
 layout: default
 ---
 <main id="main" class="article-layout">
-  <aside class="toc" aria-label="Article outline" hidden><div class="eyebrow">On this page</div><div id="outline-links"></div></aside>
+  <aside class="toc" aria-label="Article outline" hidden>
+    <details class="toc-details" open>
+      <summary class="eyebrow">On this page</summary>
+      <div id="outline-links"></div>
+    </details>
+  </aside>
   <article class="article">
     <a class="meta" href="{{ '/' | relative_url }}">← All posts</a>
     {% if page.topic %}<div class="eyebrow" style="margin-top:25px">{{ page.topic | escape }}</div>{% endif %}
