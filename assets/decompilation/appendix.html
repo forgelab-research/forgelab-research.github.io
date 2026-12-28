@@ -1,0 +1,637 @@
+---
+layout: decompilation
+nav: posts
+section: appendix
+title: "Appendix · Towards Scalable Neural Network Decompilation"
+author: Aashiq Muhamed, Virginia Smith, and Zico Kolter
+date: 2026-12-28 12:00:00 -0500
+description: "Additional experiments on program recovery, search budgets, error diagnosis, model repairs and attention heads."
+permalink: /blog/neural-network-decompilation/appendix/
+---
+<header>
+
+<h1>Appendix</h1><div class="authors">Experiments and methods for <a href="../">Towards Scalable Neural Network Decompilation</a>.</div></header>
+<div class="layout"><aside class="toc">
+<button id="menu" aria-controls="sections" aria-expanded="false">On this page</button>
+<nav id="sections" aria-label="On this page"><strong>On this page</strong>
+<div class="group"><a href="#previous-token"><span>A.</span>Predicting mistakes</a></div>
+<div class="group"><a href="#two-digit"><span>B.</span>Correction flags</a></div>
+<div class="group"><a href="#components-270m"><span>C.</span>One program or 90</a></div>
+<div class="group"><a href="#tracr-evaluation"><span>D.</span>The Tracr model</a></div>
+<div class="group"><a href="#induction-comparison"><span>E.</span>Induction</a></div>
+<div class="group"><div class="group-title"><a href="#uncertainty"><span>F.</span>Six-digit addition</a><button type="button" class="toggle" aria-label="Subsections of Six-digit addition" aria-expanded="false" aria-controls="toc-uncertainty"></button></div><div class="children" id="toc-uncertainty" hidden><a class="sub" href="#gemma-validation">Validation results</a><a class="sub" href="#bag-of-heuristics">Bag of heuristics</a><a class="sub" href="#gemma-probabilities">Next-token probabilities</a></div></div>
+<div class="group"><div class="group-title"><a href="#query-budget"><span>G.</span>Mistakes and faults</a><button type="button" class="toggle" aria-label="Subsections of Mistakes and faults" aria-expanded="false" aria-controls="toc-query-budget"></button></div><div class="children" id="toc-query-budget" hidden><a class="sub" href="#find-failures-before-querying-the-model">Finding mistakes</a><a class="sub" href="#diagnosis">Identifying a fault</a></div></div>
+<div class="group"><div class="group-title"><a href="#repair-results"><span>H.</span>Correcting Gemma’s answers</a><button type="button" class="toggle" aria-label="Subsections of Correcting Gemma’s answers" aria-expanded="false" aria-controls="toc-repair-results"></button></div><div class="children" id="toc-repair-results" hidden><a class="sub" href="#repair-fits">Weight edit</a><a class="sub" href="#full-answer">Interventions by sum</a><a class="sub" href="#repair-predictor">Random forests</a><a class="sub" href="#next-token">Next-token changes</a><a class="sub" href="#selective-repair">Gemma 270M</a></div></div>
+<div class="group"><a href="#occupation-program"><span>I.</span>Debiasing a classifier</a></div>
+<div class="group"><a href="#steering-rules"><span>J.</span>Steering between rules</a></div>
+<div class="group"><div class="group-title"><a href="#head-selection"><span>K.</span>Transfer across models</a><button type="button" class="toggle" aria-label="Subsections of Transfer across models" aria-expanded="false" aria-controls="toc-head-selection"></button></div><div class="children" id="toc-head-selection" hidden><a class="sub" href="#vote-program">The voting program</a><a class="sub" href="#calibration">Fewer interventions</a><a class="sub" href="#selector">Selecting heads</a><a class="sub" href="#redirect">Testing the selector</a></div></div>
+<div class="group"><div class="group-title"><a href="#search-budget"><span>L.</span>Data and program size</a><button type="button" class="toggle" aria-label="Subsections of Data and program size" aria-expanded="false" aria-controls="toc-search-budget"></button></div><div class="children" id="toc-search-budget" hidden><a class="sub" href="#training-examples">Training examples</a><a class="sub" href="#search-270m">Program selection</a><a class="sub" href="#counting-size">Program size</a></div></div>
+<button type="button" id="all">Expand all details</button></nav></aside>
+<article>
+<h2 id="previous-token"><span>A.</span> Predicting a model’s mistakes</h2>
+<p>We trained a model to predict the previous token in a sequence. A perfect task solver always returns that token. The agent’s program matched more of the model’s answers because it also reproduced many of its mistakes.</p>
+<div class="preview"><figure class="preview-frame" id="fig-previous">
+    <div class="frame"><div class="fhead"><h4>Agreement on the previous-token task</h4></div><div class="stage"><div class="bar-chart" role="group" aria-label="Matches on 512 inputs by predictor">
+      <div class="axes"><span class="axis-y">Predictor</span><span class="axis-x">Matches on 512 inputs</span></div>
+      <div class="bar"><div>Perfect task solver</div>
+        <div class="track"><i class="" style="width:72.8516%"></i></div>
+        <div class="num ">373</div></div><div class="bar"><div>Agent’s program</div>
+        <div class="track"><i class="blue" style="width:98.2422%"></i></div>
+        <div class="num blue">503</div></div><div class="scale" aria-hidden="true"><div><span style="left:0%">0</span><span style="left:25%">128</span><span style="left:50%">256</span><span style="left:75%">384</span><span style="left:100%">512</span></div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure A1.</span> The agent’s program matched 130 more answers than the perfect task solver did.</figcaption></figure></div>
+<p>Agreement reached 94.6% across 38,400 interventions and 87.4% on the subset that changed the model’s answer.</p>
+<p class="return-link"><a href="../#fnref4">Return to the article <span aria-hidden="true">·</span> Predicting the model’s behavior</a></p>
+<h2 id="two-digit"><span>B.</span> Explaining a lookup table in the addition program</h2>
+<p>There are only 8,100 ordered pairs of two-digit numbers. A program could store Gemma 270M’s answer to every one of them.</p>
+<p>In one search, the agent found a more compact solution. The program first computes the correct sum, then uses a table of binary <em>flags</em> to decide when to adjust its prediction. The table occupies 1,352 bytes.</p>
+<p>Consider <code>16 + 75</code>. The correct sum is <code>91</code>, but Gemma answers <code>141</code>. The program finds that the flag for this pair is set and uses a second table to determine the adjustment. It adds <code>50</code>, reproducing Gemma’s mistake. When we switch off the flag and rerun the program, it returns <code>91</code>.</p>
+<p>Could a simpler rule explain which flags the program sets? We fitted a rule to the program’s table. For each addition problem, the rule combines two scores. The first depends on the tens digits of both numbers and whether the units digits produce a carry. The second depends only on the units digits. If the scores add up to more than 94, the rule predicts that the flag is set.</p>
+<p>With 263 coefficients, the rule reproduced <strong>7,831 of the 8,100 flags (96.7%)</strong>.</p>
+<div class="preview"><figure class="preview-frame" id="flag-map">
+    <div class="frame"><div class="fhead"><h4>Recovering the correction flags from the input digits</h4></div><div class="stage"><div class="axis-y">First operand · 10 at top, 99 at bottom</div>
+    <div class="flag-maps"><div class="map"><b>Stored flags</b>
+          <svg viewBox="0 0 90 90" role="img" aria-label="Stored flags, 774 highlighted pairs"
+          shape-rendering="crispEdges"><path fill="#234cb7" d="M29 0h1v1h-1ZM49 0h1v1h-1ZM58 0h1v1h-1ZM59 0h1v1h-1ZM68 0h1v1h-1ZM69 0h1v1h-1ZM78 0h1v1h-1ZM79 0h1v1h-1ZM8 1h1v1h-1ZM28 1h1v1h-1ZM38 1h1v1h-1ZM48 1h1v1h-1ZM57 1h1v1h-1ZM58 1h1v1h-1ZM67 1h1v1h-1ZM68 1h1v1h-1ZM77 1h1v1h-1ZM78 1h1v1h-1ZM88 1h1v1h-1ZM27 2h1v1h-1ZM37 2h1v1h-1ZM47 2h1v1h-1ZM49 2h1v1h-1ZM56 2h1v1h-1ZM57 2h1v1h-1ZM66 2h1v1h-1ZM67 2h1v1h-1ZM69 2h1v1h-1ZM70 2h1v1h-1ZM71 2h1v1h-1ZM72 2h1v1h-1ZM73 2h1v1h-1ZM76 2h1v1h-1ZM77 2h1v1h-1ZM79 2h1v1h-1ZM87 2h1v1h-1ZM26 3h1v1h-1ZM36 3h1v1h-1ZM45 3h1v1h-1ZM46 3h1v1h-1ZM49 3h1v1h-1ZM55 3h1v1h-1ZM56 3h1v1h-1ZM64 3h1v1h-1ZM65 3h1v1h-1ZM66 3h1v1h-1ZM68 3h1v1h-1ZM69 3h1v1h-1ZM70 3h1v1h-1ZM71 3h1v1h-1ZM72 3h1v1h-1ZM73 3h1v1h-1ZM75 3h1v1h-1ZM76 3h1v1h-1ZM79 3h1v1h-1ZM25 4h1v1h-1ZM29 4h1v1h-1ZM35 4h1v1h-1ZM44 4h1v1h-1ZM45 4h1v1h-1ZM48 4h1v1h-1ZM49 4h1v1h-1ZM54 4h1v1h-1ZM55 4h1v1h-1ZM62 4h1v1h-1ZM63 4h1v1h-1ZM64 4h1v1h-1ZM65 4h1v1h-1ZM67 4h1v1h-1ZM68 4h1v1h-1ZM69 4h1v1h-1ZM72 4h1v1h-1ZM74 4h1v1h-1ZM75 4h1v1h-1ZM85 4h1v1h-1ZM23 5h1v1h-1ZM24 5h1v1h-1ZM43 5h1v1h-1ZM44 5h1v1h-1ZM47 5h1v1h-1ZM48 5h1v1h-1ZM49 5h1v1h-1ZM54 5h1v1h-1ZM61 5h1v1h-1ZM62 5h1v1h-1ZM63 5h1v1h-1ZM64 5h1v1h-1ZM65 5h1v1h-1ZM66 5h1v1h-1ZM67 5h1v1h-1ZM68 5h1v1h-1ZM69 5h1v1h-1ZM72 5h1v1h-1ZM73 5h1v1h-1ZM74 5h1v1h-1ZM3 6h1v1h-1ZM13 6h1v1h-1ZM22 6h1v1h-1ZM23 6h1v1h-1ZM33 6h1v1h-1ZM43 6h1v1h-1ZM45 6h1v1h-1ZM46 6h1v1h-1ZM47 6h1v1h-1ZM48 6h1v1h-1ZM49 6h1v1h-1ZM53 6h1v1h-1ZM61 6h1v1h-1ZM62 6h1v1h-1ZM63 6h1v1h-1ZM64 6h1v1h-1ZM65 6h1v1h-1ZM66 6h1v1h-1ZM67 6h1v1h-1ZM68 6h1v1h-1ZM69 6h1v1h-1ZM71 6h1v1h-1ZM72 6h1v1h-1ZM73 6h1v1h-1ZM79 6h1v1h-1ZM2 7h1v1h-1ZM21 7h1v1h-1ZM22 7h1v1h-1ZM28 7h1v1h-1ZM29 7h1v1h-1ZM31 7h1v1h-1ZM32 7h1v1h-1ZM39 7h1v1h-1ZM41 7h1v1h-1ZM42 7h1v1h-1ZM45 7h1v1h-1ZM46 7h1v1h-1ZM47 7h1v1h-1ZM48 7h1v1h-1ZM49 7h1v1h-1ZM52 7h1v1h-1ZM59 7h1v1h-1ZM60 7h1v1h-1ZM61 7h1v1h-1ZM62 7h1v1h-1ZM63 7h1v1h-1ZM64 7h1v1h-1ZM65 7h1v1h-1ZM66 7h1v1h-1ZM67 7h1v1h-1ZM68 7h1v1h-1ZM69 7h1v1h-1ZM70 7h1v1h-1ZM71 7h1v1h-1ZM72 7h1v1h-1ZM1 8h1v1h-1ZM11 8h1v1h-1ZM20 8h1v1h-1ZM21 8h1v1h-1ZM26 8h1v1h-1ZM27 8h1v1h-1ZM28 8h1v1h-1ZM29 8h1v1h-1ZM30 8h1v1h-1ZM31 8h1v1h-1ZM41 8h1v1h-1ZM44 8h1v1h-1ZM45 8h1v1h-1ZM46 8h1v1h-1ZM47 8h1v1h-1ZM48 8h1v1h-1ZM49 8h1v1h-1ZM50 8h1v1h-1ZM51 8h1v1h-1ZM55 8h1v1h-1ZM56 8h1v1h-1ZM57 8h1v1h-1ZM58 8h1v1h-1ZM59 8h1v1h-1ZM60 8h1v1h-1ZM61 8h1v1h-1ZM62 8h1v1h-1ZM63 8h1v1h-1ZM64 8h1v1h-1ZM65 8h1v1h-1ZM66 8h1v1h-1ZM67 8h1v1h-1ZM68 8h1v1h-1ZM69 8h1v1h-1ZM70 8h1v1h-1ZM71 8h1v1h-1ZM0 9h1v1h-1ZM20 9h1v1h-1ZM28 9h1v1h-1ZM30 9h1v1h-1ZM40 9h1v1h-1ZM43 9h1v1h-1ZM44 9h1v1h-1ZM45 9h1v1h-1ZM46 9h1v1h-1ZM47 9h1v1h-1ZM48 9h1v1h-1ZM49 9h1v1h-1ZM50 9h1v1h-1ZM53 9h1v1h-1ZM54 9h1v1h-1ZM55 9h1v1h-1ZM56 9h1v1h-1ZM57 9h1v1h-1ZM58 9h1v1h-1ZM59 9h1v1h-1ZM60 9h1v1h-1ZM61 9h1v1h-1ZM62 9h1v1h-1ZM63 9h1v1h-1ZM64 9h1v1h-1ZM65 9h1v1h-1ZM66 9h1v1h-1ZM67 9h1v1h-1ZM68 9h1v1h-1ZM69 9h1v1h-1ZM70 9h1v1h-1ZM73 9h1v1h-1ZM19 10h1v1h-1ZM67 10h1v1h-1ZM68 10h1v1h-1ZM69 10h1v1h-1ZM79 10h1v1h-1ZM18 11h1v1h-1ZM28 11h1v1h-1ZM48 11h1v1h-1ZM58 11h1v1h-1ZM66 11h1v1h-1ZM67 11h1v1h-1ZM68 11h1v1h-1ZM78 11h1v1h-1ZM17 12h1v1h-1ZM27 12h1v1h-1ZM37 12h1v1h-1ZM47 12h1v1h-1ZM57 12h1v1h-1ZM59 12h1v1h-1ZM65 12h1v1h-1ZM66 12h1v1h-1ZM67 12h1v1h-1ZM76 12h1v1h-1ZM77 12h1v1h-1ZM16 13h1v1h-1ZM26 13h1v1h-1ZM36 13h1v1h-1ZM45 13h1v1h-1ZM46 13h1v1h-1ZM49 13h1v1h-1ZM56 13h1v1h-1ZM58 13h1v1h-1ZM59 13h1v1h-1ZM62 13h1v1h-1ZM63 13h1v1h-1ZM64 13h1v1h-1ZM65 13h1v1h-1ZM66 13h1v1h-1ZM76 13h1v1h-1ZM15 14h1v1h-1ZM25 14h1v1h-1ZM44 14h1v1h-1ZM45 14h1v1h-1ZM49 14h1v1h-1ZM55 14h1v1h-1ZM58 14h1v1h-1ZM59 14h1v1h-1ZM62 14h1v1h-1ZM63 14h1v1h-1ZM64 14h1v1h-1ZM65 14h1v1h-1ZM13 15h1v1h-1ZM14 15h1v1h-1ZM24 15h1v1h-1ZM34 15h1v1h-1ZM44 15h1v1h-1ZM49 15h1v1h-1ZM53 15h1v1h-1ZM54 15h1v1h-1ZM56 15h1v1h-1ZM57 15h1v1h-1ZM58 15h1v1h-1ZM59 15h1v1h-1ZM61 15h1v1h-1ZM62 15h1v1h-1ZM63 15h1v1h-1ZM64 15h1v1h-1ZM13 16h1v1h-1ZM23 16h1v1h-1ZM33 16h1v1h-1ZM43 16h1v1h-1ZM49 16h1v1h-1ZM53 16h1v1h-1ZM55 16h1v1h-1ZM56 16h1v1h-1ZM57 16h1v1h-1ZM58 16h1v1h-1ZM59 16h1v1h-1ZM61 16h1v1h-1ZM62 16h1v1h-1ZM63 16h1v1h-1ZM83 16h1v1h-1ZM12 17h1v1h-1ZM22 17h1v1h-1ZM29 17h1v1h-1ZM32 17h1v1h-1ZM42 17h1v1h-1ZM47 17h1v1h-1ZM48 17h1v1h-1ZM49 17h1v1h-1ZM52 17h1v1h-1ZM55 17h1v1h-1ZM56 17h1v1h-1ZM57 17h1v1h-1ZM58 17h1v1h-1ZM59 17h1v1h-1ZM60 17h1v1h-1ZM61 17h1v1h-1ZM62 17h1v1h-1ZM82 17h1v1h-1ZM11 18h1v1h-1ZM21 18h1v1h-1ZM29 18h1v1h-1ZM31 18h1v1h-1ZM41 18h1v1h-1ZM47 18h1v1h-1ZM48 18h1v1h-1ZM49 18h1v1h-1ZM51 18h1v1h-1ZM53 18h1v1h-1ZM54 18h1v1h-1ZM55 18h1v1h-1ZM56 18h1v1h-1ZM57 18h1v1h-1ZM58 18h1v1h-1ZM59 18h1v1h-1ZM60 18h1v1h-1ZM61 18h1v1h-1ZM10 19h1v1h-1ZM29 19h1v1h-1ZM33 19h1v1h-1ZM34 19h1v1h-1ZM38 19h1v1h-1ZM39 19h1v1h-1ZM40 19h1v1h-1ZM43 19h1v1h-1ZM44 19h1v1h-1ZM45 19h1v1h-1ZM46 19h1v1h-1ZM47 19h1v1h-1ZM48 19h1v1h-1ZM49 19h1v1h-1ZM50 19h1v1h-1ZM53 19h1v1h-1ZM54 19h1v1h-1ZM55 19h1v1h-1ZM56 19h1v1h-1ZM57 19h1v1h-1ZM58 19h1v1h-1ZM59 19h1v1h-1ZM60 19h1v1h-1ZM8 20h1v1h-1ZM9 20h1v1h-1ZM29 20h1v1h-1ZM39 20h1v1h-1ZM49 20h1v1h-1ZM89 20h1v1h-1ZM8 21h1v1h-1ZM28 21h1v1h-1ZM38 21h1v1h-1ZM58 21h1v1h-1ZM68 21h1v1h-1ZM78 21h1v1h-1ZM88 21h1v1h-1ZM7 22h1v1h-1ZM27 22h1v1h-1ZM37 22h1v1h-1ZM56 22h1v1h-1ZM57 22h1v1h-1ZM67 22h1v1h-1ZM87 22h1v1h-1ZM16 23h1v1h-1ZM36 23h1v1h-1ZM56 23h1v1h-1ZM66 23h1v1h-1ZM85 23h1v1h-1ZM86 23h1v1h-1ZM65 24h1v1h-1ZM69 24h1v1h-1ZM84 24h1v1h-1ZM85 24h1v1h-1ZM4 25h1v1h-1ZM14 25h1v1h-1ZM24 25h1v1h-1ZM69 25h1v1h-1ZM83 25h1v1h-1ZM84 25h1v1h-1ZM13 26h1v1h-1ZM33 26h1v1h-1ZM63 26h1v1h-1ZM73 26h1v1h-1ZM83 26h1v1h-1ZM72 27h1v1h-1ZM81 27h1v1h-1ZM82 27h1v1h-1ZM1 28h1v1h-1ZM8 28h1v1h-1ZM11 28h1v1h-1ZM21 28h1v1h-1ZM31 28h1v1h-1ZM39 28h1v1h-1ZM61 28h1v1h-1ZM71 28h1v1h-1ZM81 28h1v1h-1ZM19 29h1v1h-1ZM38 29h1v1h-1ZM39 29h1v1h-1ZM60 29h1v1h-1ZM69 29h1v1h-1ZM80 29h1v1h-1ZM29 30h1v1h-1ZM39 30h1v1h-1ZM48 30h1v1h-1ZM49 30h1v1h-1ZM89 30h1v1h-1ZM8 31h1v1h-1ZM18 31h1v1h-1ZM28 31h1v1h-1ZM37 31h1v1h-1ZM38 31h1v1h-1ZM47 31h1v1h-1ZM48 31h1v1h-1ZM68 31h1v1h-1ZM78 31h1v1h-1ZM27 32h1v1h-1ZM37 32h1v1h-1ZM46 32h1v1h-1ZM47 32h1v1h-1ZM26 33h1v1h-1ZM35 33h1v1h-1ZM36 33h1v1h-1ZM45 33h1v1h-1ZM46 33h1v1h-1ZM49 33h1v1h-1ZM25 34h1v1h-1ZM35 34h1v1h-1ZM45 34h1v1h-1ZM49 34h1v1h-1ZM34 35h1v1h-1ZM49 35h1v1h-1ZM64 35h1v1h-1ZM23 36h1v1h-1ZM33 36h1v1h-1ZM43 36h1v1h-1ZM49 36h1v1h-1ZM62 36h1v1h-1ZM63 36h1v1h-1ZM41 37h1v1h-1ZM42 37h1v1h-1ZM62 37h1v1h-1ZM1 38h1v1h-1ZM21 38h1v1h-1ZM29 38h1v1h-1ZM31 38h1v1h-1ZM41 38h1v1h-1ZM61 38h1v1h-1ZM81 38h1v1h-1ZM80 39h1v1h-1ZM39 40h1v1h-1ZM8 41h1v1h-1ZM18 41h1v1h-1ZM37 41h1v1h-1ZM38 41h1v1h-1ZM58 41h1v1h-1ZM37 42h1v1h-1ZM54 42h1v1h-1ZM57 42h1v1h-1ZM36 43h1v1h-1ZM56 43h1v1h-1ZM54 44h1v1h-1ZM55 44h1v1h-1ZM4 45h1v1h-1ZM54 45h1v1h-1ZM3 46h1v1h-1ZM13 46h1v1h-1ZM32 46h1v1h-1ZM33 46h1v1h-1ZM53 46h1v1h-1ZM63 46h1v1h-1ZM73 46h1v1h-1ZM2 47h1v1h-1ZM32 47h1v1h-1ZM52 47h1v1h-1ZM62 47h1v1h-1ZM1 48h1v1h-1ZM8 48h1v1h-1ZM31 48h1v1h-1ZM51 48h1v1h-1ZM57 48h1v1h-1ZM58 48h1v1h-1ZM59 48h1v1h-1ZM61 48h1v1h-1ZM71 48h1v1h-1ZM0 49h1v1h-1ZM7 49h1v1h-1ZM8 49h1v1h-1ZM9 49h1v1h-1ZM57 49h1v1h-1ZM58 49h1v1h-1ZM59 49h1v1h-1ZM60 49h1v1h-1ZM49 50h1v1h-1ZM59 50h1v1h-1ZM69 50h1v1h-1ZM8 51h1v1h-1ZM48 51h1v1h-1ZM57 51h1v1h-1ZM58 51h1v1h-1ZM68 51h1v1h-1ZM47 52h1v1h-1ZM6 53h1v1h-1ZM19 53h1v1h-1ZM46 53h1v1h-1ZM4 54h1v1h-1ZM5 54h1v1h-1ZM18 54h1v1h-1ZM19 54h1v1h-1ZM44 54h1v1h-1ZM45 54h1v1h-1ZM3 55h1v1h-1ZM4 55h1v1h-1ZM17 55h1v1h-1ZM18 55h1v1h-1ZM19 55h1v1h-1ZM44 55h1v1h-1ZM64 55h1v1h-1ZM2 56h1v1h-1ZM3 56h1v1h-1ZM13 56h1v1h-1ZM16 56h1v1h-1ZM17 56h1v1h-1ZM18 56h1v1h-1ZM19 56h1v1h-1ZM43 56h1v1h-1ZM49 56h1v1h-1ZM53 56h1v1h-1ZM63 56h1v1h-1ZM2 57h1v1h-1ZM15 57h1v1h-1ZM16 57h1v1h-1ZM17 57h1v1h-1ZM18 57h1v1h-1ZM19 57h1v1h-1ZM42 57h1v1h-1ZM49 57h1v1h-1ZM62 57h1v1h-1ZM0 58h1v1h-1ZM1 58h1v1h-1ZM14 58h1v1h-1ZM15 58h1v1h-1ZM16 58h1v1h-1ZM17 58h1v1h-1ZM18 58h1v1h-1ZM19 58h1v1h-1ZM41 58h1v1h-1ZM48 58h1v1h-1ZM49 58h1v1h-1ZM51 58h1v1h-1ZM61 58h1v1h-1ZM81 58h1v1h-1ZM0 59h1v1h-1ZM13 59h1v1h-1ZM14 59h1v1h-1ZM15 59h1v1h-1ZM16 59h1v1h-1ZM17 59h1v1h-1ZM18 59h1v1h-1ZM19 59h1v1h-1ZM49 59h1v1h-1ZM50 59h1v1h-1ZM60 59h1v1h-1ZM17 60h1v1h-1ZM18 60h1v1h-1ZM19 60h1v1h-1ZM49 60h1v1h-1ZM59 60h1v1h-1ZM69 60h1v1h-1ZM78 60h1v1h-1ZM79 60h1v1h-1ZM89 60h1v1h-1ZM8 61h1v1h-1ZM17 61h1v1h-1ZM18 61h1v1h-1ZM28 61h1v1h-1ZM38 61h1v1h-1ZM48 61h1v1h-1ZM58 61h1v1h-1ZM67 61h1v1h-1ZM68 61h1v1h-1ZM78 61h1v1h-1ZM87 61h1v1h-1ZM88 61h1v1h-1ZM7 62h1v1h-1ZM15 62h1v1h-1ZM16 62h1v1h-1ZM17 62h1v1h-1ZM37 62h1v1h-1ZM57 62h1v1h-1ZM67 62h1v1h-1ZM77 62h1v1h-1ZM87 62h1v1h-1ZM6 63h1v1h-1ZM8 63h1v1h-1ZM9 63h1v1h-1ZM13 63h1v1h-1ZM15 63h1v1h-1ZM16 63h1v1h-1ZM26 63h1v1h-1ZM36 63h1v1h-1ZM66 63h1v1h-1ZM76 63h1v1h-1ZM86 63h1v1h-1ZM5 64h1v1h-1ZM8 64h1v1h-1ZM9 64h1v1h-1ZM14 64h1v1h-1ZM15 64h1v1h-1ZM64 64h1v1h-1ZM65 64h1v1h-1ZM85 64h1v1h-1ZM3 65h1v1h-1ZM4 65h1v1h-1ZM5 65h1v1h-1ZM6 65h1v1h-1ZM7 65h1v1h-1ZM8 65h1v1h-1ZM9 65h1v1h-1ZM11 65h1v1h-1ZM12 65h1v1h-1ZM13 65h1v1h-1ZM14 65h1v1h-1ZM24 65h1v1h-1ZM29 65h1v1h-1ZM34 65h1v1h-1ZM63 65h1v1h-1ZM64 65h1v1h-1ZM84 65h1v1h-1ZM3 66h1v1h-1ZM7 66h1v1h-1ZM8 66h1v1h-1ZM9 66h1v1h-1ZM11 66h1v1h-1ZM12 66h1v1h-1ZM13 66h1v1h-1ZM23 66h1v1h-1ZM28 66h1v1h-1ZM29 66h1v1h-1ZM33 66h1v1h-1ZM53 66h1v1h-1ZM62 66h1v1h-1ZM63 66h1v1h-1ZM83 66h1v1h-1ZM2 67h1v1h-1ZM7 67h1v1h-1ZM8 67h1v1h-1ZM9 67h1v1h-1ZM11 67h1v1h-1ZM12 67h1v1h-1ZM22 67h1v1h-1ZM29 67h1v1h-1ZM32 67h1v1h-1ZM62 67h1v1h-1ZM82 67h1v1h-1ZM1 68h1v1h-1ZM3 68h1v1h-1ZM4 68h1v1h-1ZM5 68h1v1h-1ZM6 68h1v1h-1ZM7 68h1v1h-1ZM8 68h1v1h-1ZM9 68h1v1h-1ZM10 68h1v1h-1ZM11 68h1v1h-1ZM21 68h1v1h-1ZM28 68h1v1h-1ZM29 68h1v1h-1ZM30 68h1v1h-1ZM31 68h1v1h-1ZM41 68h1v1h-1ZM51 68h1v1h-1ZM61 68h1v1h-1ZM71 68h1v1h-1ZM81 68h1v1h-1ZM0 69h1v1h-1ZM3 69h1v1h-1ZM4 69h1v1h-1ZM5 69h1v1h-1ZM6 69h1v1h-1ZM7 69h1v1h-1ZM8 69h1v1h-1ZM9 69h1v1h-1ZM10 69h1v1h-1ZM20 69h1v1h-1ZM24 69h1v1h-1ZM25 69h1v1h-1ZM28 69h1v1h-1ZM29 69h1v1h-1ZM30 69h1v1h-1ZM50 69h1v1h-1ZM60 69h1v1h-1ZM80 69h1v1h-1ZM8 71h1v1h-1ZM28 71h1v1h-1ZM68 71h1v1h-1ZM78 71h1v1h-1ZM87 71h1v1h-1ZM88 71h1v1h-1ZM87 72h1v1h-1ZM3 76h1v1h-1ZM13 76h1v1h-1ZM23 76h1v1h-1ZM2 77h1v1h-1ZM12 77h1v1h-1ZM22 77h1v1h-1ZM32 77h1v1h-1ZM42 77h1v1h-1ZM62 77h1v1h-1ZM1 78h1v1h-1ZM11 78h1v1h-1ZM20 78h1v1h-1ZM21 78h1v1h-1ZM31 78h1v1h-1ZM41 78h1v1h-1ZM61 78h1v1h-1ZM81 78h1v1h-1ZM0 79h1v1h-1ZM10 79h1v1h-1ZM20 79h1v1h-1ZM30 79h1v1h-1ZM60 79h1v1h-1ZM69 80h1v1h-1ZM89 80h1v1h-1ZM28 81h1v1h-1ZM58 81h1v1h-1ZM68 81h1v1h-1ZM78 81h1v1h-1ZM88 81h1v1h-1ZM27 82h1v1h-1ZM87 82h1v1h-1ZM86 83h1v1h-1ZM24 84h1v1h-1ZM25 84h1v1h-1ZM65 84h1v1h-1ZM85 84h1v1h-1ZM24 85h1v1h-1ZM64 85h1v1h-1ZM74 85h1v1h-1ZM84 85h1v1h-1ZM23 86h1v1h-1ZM83 86h1v1h-1ZM21 87h1v1h-1ZM22 87h1v1h-1ZM62 87h1v1h-1ZM72 87h1v1h-1ZM82 87h1v1h-1ZM1 88h1v1h-1ZM11 88h1v1h-1ZM21 88h1v1h-1ZM31 88h1v1h-1ZM61 88h1v1h-1ZM71 88h1v1h-1ZM81 88h1v1h-1ZM0 89h1v1h-1ZM20 89h1v1h-1ZM30 89h1v1h-1ZM80 89h1v1h-1Z"/></svg>
+          <div class="ends"><span>10</span><span>99</span></div></div><div class="map"><b>Digit rule</b>
+          <svg viewBox="0 0 90 90" role="img" aria-label="Digit rule, 655 highlighted pairs"
+          shape-rendering="crispEdges"><path fill="#087261" d="M29 0h1v1h-1ZM39 0h1v1h-1ZM49 0h1v1h-1ZM59 0h1v1h-1ZM68 0h1v1h-1ZM69 0h1v1h-1ZM77 0h1v1h-1ZM78 0h1v1h-1ZM79 0h1v1h-1ZM8 1h1v1h-1ZM28 1h1v1h-1ZM38 1h1v1h-1ZM48 1h1v1h-1ZM57 1h1v1h-1ZM58 1h1v1h-1ZM67 1h1v1h-1ZM68 1h1v1h-1ZM77 1h1v1h-1ZM78 1h1v1h-1ZM88 1h1v1h-1ZM27 2h1v1h-1ZM37 2h1v1h-1ZM47 2h1v1h-1ZM49 2h1v1h-1ZM57 2h1v1h-1ZM66 2h1v1h-1ZM67 2h1v1h-1ZM69 2h1v1h-1ZM75 2h1v1h-1ZM76 2h1v1h-1ZM77 2h1v1h-1ZM26 3h1v1h-1ZM36 3h1v1h-1ZM46 3h1v1h-1ZM49 3h1v1h-1ZM55 3h1v1h-1ZM56 3h1v1h-1ZM63 3h1v1h-1ZM65 3h1v1h-1ZM66 3h1v1h-1ZM68 3h1v1h-1ZM69 3h1v1h-1ZM72 3h1v1h-1ZM73 3h1v1h-1ZM74 3h1v1h-1ZM75 3h1v1h-1ZM76 3h1v1h-1ZM24 4h1v1h-1ZM25 4h1v1h-1ZM35 4h1v1h-1ZM44 4h1v1h-1ZM45 4h1v1h-1ZM48 4h1v1h-1ZM49 4h1v1h-1ZM54 4h1v1h-1ZM55 4h1v1h-1ZM59 4h1v1h-1ZM62 4h1v1h-1ZM64 4h1v1h-1ZM65 4h1v1h-1ZM67 4h1v1h-1ZM68 4h1v1h-1ZM69 4h1v1h-1ZM72 4h1v1h-1ZM73 4h1v1h-1ZM74 4h1v1h-1ZM75 4h1v1h-1ZM24 5h1v1h-1ZM34 5h1v1h-1ZM44 5h1v1h-1ZM47 5h1v1h-1ZM48 5h1v1h-1ZM49 5h1v1h-1ZM53 5h1v1h-1ZM54 5h1v1h-1ZM59 5h1v1h-1ZM61 5h1v1h-1ZM62 5h1v1h-1ZM63 5h1v1h-1ZM64 5h1v1h-1ZM65 5h1v1h-1ZM66 5h1v1h-1ZM67 5h1v1h-1ZM68 5h1v1h-1ZM69 5h1v1h-1ZM71 5h1v1h-1ZM72 5h1v1h-1ZM73 5h1v1h-1ZM74 5h1v1h-1ZM3 6h1v1h-1ZM23 6h1v1h-1ZM33 6h1v1h-1ZM43 6h1v1h-1ZM46 6h1v1h-1ZM47 6h1v1h-1ZM48 6h1v1h-1ZM49 6h1v1h-1ZM53 6h1v1h-1ZM59 6h1v1h-1ZM61 6h1v1h-1ZM62 6h1v1h-1ZM63 6h1v1h-1ZM64 6h1v1h-1ZM65 6h1v1h-1ZM66 6h1v1h-1ZM67 6h1v1h-1ZM68 6h1v1h-1ZM69 6h1v1h-1ZM71 6h1v1h-1ZM72 6h1v1h-1ZM73 6h1v1h-1ZM22 7h1v1h-1ZM29 7h1v1h-1ZM32 7h1v1h-1ZM42 7h1v1h-1ZM45 7h1v1h-1ZM46 7h1v1h-1ZM47 7h1v1h-1ZM48 7h1v1h-1ZM49 7h1v1h-1ZM51 7h1v1h-1ZM52 7h1v1h-1ZM59 7h1v1h-1ZM60 7h1v1h-1ZM61 7h1v1h-1ZM62 7h1v1h-1ZM63 7h1v1h-1ZM64 7h1v1h-1ZM65 7h1v1h-1ZM66 7h1v1h-1ZM67 7h1v1h-1ZM68 7h1v1h-1ZM69 7h1v1h-1ZM70 7h1v1h-1ZM71 7h1v1h-1ZM72 7h1v1h-1ZM1 8h1v1h-1ZM11 8h1v1h-1ZM21 8h1v1h-1ZM28 8h1v1h-1ZM29 8h1v1h-1ZM31 8h1v1h-1ZM41 8h1v1h-1ZM44 8h1v1h-1ZM45 8h1v1h-1ZM46 8h1v1h-1ZM47 8h1v1h-1ZM48 8h1v1h-1ZM49 8h1v1h-1ZM50 8h1v1h-1ZM51 8h1v1h-1ZM57 8h1v1h-1ZM58 8h1v1h-1ZM59 8h1v1h-1ZM60 8h1v1h-1ZM61 8h1v1h-1ZM62 8h1v1h-1ZM63 8h1v1h-1ZM64 8h1v1h-1ZM65 8h1v1h-1ZM66 8h1v1h-1ZM67 8h1v1h-1ZM68 8h1v1h-1ZM69 8h1v1h-1ZM70 8h1v1h-1ZM71 8h1v1h-1ZM81 8h1v1h-1ZM20 9h1v1h-1ZM28 9h1v1h-1ZM29 9h1v1h-1ZM30 9h1v1h-1ZM40 9h1v1h-1ZM43 9h1v1h-1ZM44 9h1v1h-1ZM45 9h1v1h-1ZM46 9h1v1h-1ZM47 9h1v1h-1ZM48 9h1v1h-1ZM49 9h1v1h-1ZM50 9h1v1h-1ZM53 9h1v1h-1ZM54 9h1v1h-1ZM57 9h1v1h-1ZM58 9h1v1h-1ZM59 9h1v1h-1ZM60 9h1v1h-1ZM61 9h1v1h-1ZM62 9h1v1h-1ZM63 9h1v1h-1ZM64 9h1v1h-1ZM65 9h1v1h-1ZM66 9h1v1h-1ZM67 9h1v1h-1ZM68 9h1v1h-1ZM69 9h1v1h-1ZM70 9h1v1h-1ZM79 9h1v1h-1ZM19 10h1v1h-1ZM29 10h1v1h-1ZM49 10h1v1h-1ZM59 10h1v1h-1ZM67 10h1v1h-1ZM68 10h1v1h-1ZM69 10h1v1h-1ZM18 11h1v1h-1ZM28 11h1v1h-1ZM38 11h1v1h-1ZM48 11h1v1h-1ZM58 11h1v1h-1ZM67 11h1v1h-1ZM68 11h1v1h-1ZM78 11h1v1h-1ZM17 12h1v1h-1ZM27 12h1v1h-1ZM47 12h1v1h-1ZM57 12h1v1h-1ZM59 12h1v1h-1ZM65 12h1v1h-1ZM66 12h1v1h-1ZM67 12h1v1h-1ZM16 13h1v1h-1ZM26 13h1v1h-1ZM46 13h1v1h-1ZM49 13h1v1h-1ZM56 13h1v1h-1ZM58 13h1v1h-1ZM59 13h1v1h-1ZM62 13h1v1h-1ZM63 13h1v1h-1ZM64 13h1v1h-1ZM65 13h1v1h-1ZM66 13h1v1h-1ZM15 14h1v1h-1ZM45 14h1v1h-1ZM49 14h1v1h-1ZM55 14h1v1h-1ZM58 14h1v1h-1ZM59 14h1v1h-1ZM62 14h1v1h-1ZM63 14h1v1h-1ZM64 14h1v1h-1ZM65 14h1v1h-1ZM14 15h1v1h-1ZM24 15h1v1h-1ZM44 15h1v1h-1ZM49 15h1v1h-1ZM54 15h1v1h-1ZM56 15h1v1h-1ZM57 15h1v1h-1ZM58 15h1v1h-1ZM59 15h1v1h-1ZM61 15h1v1h-1ZM62 15h1v1h-1ZM63 15h1v1h-1ZM64 15h1v1h-1ZM13 16h1v1h-1ZM23 16h1v1h-1ZM33 16h1v1h-1ZM43 16h1v1h-1ZM49 16h1v1h-1ZM53 16h1v1h-1ZM55 16h1v1h-1ZM56 16h1v1h-1ZM57 16h1v1h-1ZM58 16h1v1h-1ZM59 16h1v1h-1ZM61 16h1v1h-1ZM62 16h1v1h-1ZM63 16h1v1h-1ZM73 16h1v1h-1ZM12 17h1v1h-1ZM22 17h1v1h-1ZM32 17h1v1h-1ZM42 17h1v1h-1ZM48 17h1v1h-1ZM49 17h1v1h-1ZM52 17h1v1h-1ZM55 17h1v1h-1ZM56 17h1v1h-1ZM57 17h1v1h-1ZM58 17h1v1h-1ZM59 17h1v1h-1ZM60 17h1v1h-1ZM61 17h1v1h-1ZM62 17h1v1h-1ZM11 18h1v1h-1ZM21 18h1v1h-1ZM31 18h1v1h-1ZM41 18h1v1h-1ZM46 18h1v1h-1ZM47 18h1v1h-1ZM48 18h1v1h-1ZM49 18h1v1h-1ZM51 18h1v1h-1ZM53 18h1v1h-1ZM54 18h1v1h-1ZM55 18h1v1h-1ZM56 18h1v1h-1ZM57 18h1v1h-1ZM58 18h1v1h-1ZM59 18h1v1h-1ZM60 18h1v1h-1ZM61 18h1v1h-1ZM71 18h1v1h-1ZM81 18h1v1h-1ZM10 19h1v1h-1ZM20 19h1v1h-1ZM39 19h1v1h-1ZM40 19h1v1h-1ZM43 19h1v1h-1ZM44 19h1v1h-1ZM45 19h1v1h-1ZM46 19h1v1h-1ZM47 19h1v1h-1ZM48 19h1v1h-1ZM49 19h1v1h-1ZM50 19h1v1h-1ZM53 19h1v1h-1ZM54 19h1v1h-1ZM55 19h1v1h-1ZM56 19h1v1h-1ZM57 19h1v1h-1ZM58 19h1v1h-1ZM59 19h1v1h-1ZM60 19h1v1h-1ZM89 20h1v1h-1ZM8 21h1v1h-1ZM18 21h1v1h-1ZM28 21h1v1h-1ZM38 21h1v1h-1ZM58 21h1v1h-1ZM68 21h1v1h-1ZM78 21h1v1h-1ZM88 21h1v1h-1ZM67 22h1v1h-1ZM87 22h1v1h-1ZM66 23h1v1h-1ZM86 23h1v1h-1ZM84 24h1v1h-1ZM85 24h1v1h-1ZM84 25h1v1h-1ZM3 26h1v1h-1ZM13 26h1v1h-1ZM23 26h1v1h-1ZM33 26h1v1h-1ZM53 26h1v1h-1ZM63 26h1v1h-1ZM73 26h1v1h-1ZM83 26h1v1h-1ZM2 27h1v1h-1ZM32 27h1v1h-1ZM62 27h1v1h-1ZM82 27h1v1h-1ZM1 28h1v1h-1ZM11 28h1v1h-1ZM21 28h1v1h-1ZM31 28h1v1h-1ZM51 28h1v1h-1ZM61 28h1v1h-1ZM71 28h1v1h-1ZM81 28h1v1h-1ZM60 29h1v1h-1ZM80 29h1v1h-1ZM39 30h1v1h-1ZM49 30h1v1h-1ZM28 31h1v1h-1ZM38 31h1v1h-1ZM48 31h1v1h-1ZM68 31h1v1h-1ZM88 31h1v1h-1ZM27 32h1v1h-1ZM37 32h1v1h-1ZM47 32h1v1h-1ZM26 33h1v1h-1ZM36 33h1v1h-1ZM46 33h1v1h-1ZM35 34h1v1h-1ZM45 34h1v1h-1ZM34 35h1v1h-1ZM44 35h1v1h-1ZM23 36h1v1h-1ZM33 36h1v1h-1ZM43 36h1v1h-1ZM63 36h1v1h-1ZM22 37h1v1h-1ZM32 37h1v1h-1ZM42 37h1v1h-1ZM62 37h1v1h-1ZM1 38h1v1h-1ZM21 38h1v1h-1ZM31 38h1v1h-1ZM41 38h1v1h-1ZM61 38h1v1h-1ZM81 38h1v1h-1ZM20 39h1v1h-1ZM30 39h1v1h-1ZM40 39h1v1h-1ZM49 39h1v1h-1ZM39 40h1v1h-1ZM59 40h1v1h-1ZM8 41h1v1h-1ZM38 41h1v1h-1ZM58 41h1v1h-1ZM68 41h1v1h-1ZM37 42h1v1h-1ZM57 42h1v1h-1ZM36 43h1v1h-1ZM56 43h1v1h-1ZM35 44h1v1h-1ZM55 44h1v1h-1ZM34 45h1v1h-1ZM54 45h1v1h-1ZM3 46h1v1h-1ZM33 46h1v1h-1ZM53 46h1v1h-1ZM63 46h1v1h-1ZM2 47h1v1h-1ZM32 47h1v1h-1ZM52 47h1v1h-1ZM1 48h1v1h-1ZM11 48h1v1h-1ZM31 48h1v1h-1ZM51 48h1v1h-1ZM58 48h1v1h-1ZM59 48h1v1h-1ZM61 48h1v1h-1ZM71 48h1v1h-1ZM9 49h1v1h-1ZM30 49h1v1h-1ZM50 49h1v1h-1ZM58 49h1v1h-1ZM59 49h1v1h-1ZM9 50h1v1h-1ZM49 50h1v1h-1ZM8 51h1v1h-1ZM48 51h1v1h-1ZM58 51h1v1h-1ZM68 51h1v1h-1ZM7 52h1v1h-1ZM19 52h1v1h-1ZM47 52h1v1h-1ZM67 52h1v1h-1ZM6 53h1v1h-1ZM19 53h1v1h-1ZM46 53h1v1h-1ZM66 53h1v1h-1ZM5 54h1v1h-1ZM18 54h1v1h-1ZM19 54h1v1h-1ZM45 54h1v1h-1ZM4 55h1v1h-1ZM17 55h1v1h-1ZM18 55h1v1h-1ZM19 55h1v1h-1ZM44 55h1v1h-1ZM3 56h1v1h-1ZM16 56h1v1h-1ZM17 56h1v1h-1ZM18 56h1v1h-1ZM19 56h1v1h-1ZM43 56h1v1h-1ZM53 56h1v1h-1ZM63 56h1v1h-1ZM2 57h1v1h-1ZM15 57h1v1h-1ZM16 57h1v1h-1ZM17 57h1v1h-1ZM18 57h1v1h-1ZM19 57h1v1h-1ZM42 57h1v1h-1ZM52 57h1v1h-1ZM62 57h1v1h-1ZM1 58h1v1h-1ZM14 58h1v1h-1ZM15 58h1v1h-1ZM16 58h1v1h-1ZM17 58h1v1h-1ZM18 58h1v1h-1ZM19 58h1v1h-1ZM41 58h1v1h-1ZM51 58h1v1h-1ZM61 58h1v1h-1ZM0 59h1v1h-1ZM13 59h1v1h-1ZM14 59h1v1h-1ZM15 59h1v1h-1ZM16 59h1v1h-1ZM17 59h1v1h-1ZM18 59h1v1h-1ZM19 59h1v1h-1ZM40 59h1v1h-1ZM49 59h1v1h-1ZM60 59h1v1h-1ZM9 60h1v1h-1ZM18 60h1v1h-1ZM19 60h1v1h-1ZM39 60h1v1h-1ZM69 60h1v1h-1ZM89 60h1v1h-1ZM8 61h1v1h-1ZM17 61h1v1h-1ZM18 61h1v1h-1ZM28 61h1v1h-1ZM38 61h1v1h-1ZM48 61h1v1h-1ZM58 61h1v1h-1ZM68 61h1v1h-1ZM78 61h1v1h-1ZM88 61h1v1h-1ZM7 62h1v1h-1ZM9 62h1v1h-1ZM16 62h1v1h-1ZM17 62h1v1h-1ZM27 62h1v1h-1ZM37 62h1v1h-1ZM67 62h1v1h-1ZM87 62h1v1h-1ZM6 63h1v1h-1ZM9 63h1v1h-1ZM15 63h1v1h-1ZM16 63h1v1h-1ZM26 63h1v1h-1ZM36 63h1v1h-1ZM66 63h1v1h-1ZM86 63h1v1h-1ZM5 64h1v1h-1ZM8 64h1v1h-1ZM9 64h1v1h-1ZM14 64h1v1h-1ZM15 64h1v1h-1ZM35 64h1v1h-1ZM64 64h1v1h-1ZM65 64h1v1h-1ZM85 64h1v1h-1ZM4 65h1v1h-1ZM7 65h1v1h-1ZM8 65h1v1h-1ZM9 65h1v1h-1ZM12 65h1v1h-1ZM13 65h1v1h-1ZM14 65h1v1h-1ZM34 65h1v1h-1ZM64 65h1v1h-1ZM84 65h1v1h-1ZM3 66h1v1h-1ZM6 66h1v1h-1ZM7 66h1v1h-1ZM8 66h1v1h-1ZM9 66h1v1h-1ZM11 66h1v1h-1ZM12 66h1v1h-1ZM13 66h1v1h-1ZM23 66h1v1h-1ZM29 66h1v1h-1ZM33 66h1v1h-1ZM53 66h1v1h-1ZM63 66h1v1h-1ZM73 66h1v1h-1ZM83 66h1v1h-1ZM2 67h1v1h-1ZM5 67h1v1h-1ZM6 67h1v1h-1ZM7 67h1v1h-1ZM8 67h1v1h-1ZM9 67h1v1h-1ZM11 67h1v1h-1ZM12 67h1v1h-1ZM22 67h1v1h-1ZM29 67h1v1h-1ZM32 67h1v1h-1ZM52 67h1v1h-1ZM62 67h1v1h-1ZM72 67h1v1h-1ZM82 67h1v1h-1ZM1 68h1v1h-1ZM4 68h1v1h-1ZM5 68h1v1h-1ZM6 68h1v1h-1ZM7 68h1v1h-1ZM8 68h1v1h-1ZM9 68h1v1h-1ZM10 68h1v1h-1ZM11 68h1v1h-1ZM21 68h1v1h-1ZM28 68h1v1h-1ZM29 68h1v1h-1ZM31 68h1v1h-1ZM41 68h1v1h-1ZM51 68h1v1h-1ZM61 68h1v1h-1ZM71 68h1v1h-1ZM81 68h1v1h-1ZM0 69h1v1h-1ZM3 69h1v1h-1ZM4 69h1v1h-1ZM5 69h1v1h-1ZM6 69h1v1h-1ZM7 69h1v1h-1ZM8 69h1v1h-1ZM9 69h1v1h-1ZM10 69h1v1h-1ZM20 69h1v1h-1ZM28 69h1v1h-1ZM29 69h1v1h-1ZM30 69h1v1h-1ZM60 69h1v1h-1ZM80 69h1v1h-1ZM8 71h1v1h-1ZM18 71h1v1h-1ZM28 71h1v1h-1ZM38 71h1v1h-1ZM68 71h1v1h-1ZM88 71h1v1h-1ZM3 76h1v1h-1ZM13 76h1v1h-1ZM23 76h1v1h-1ZM63 76h1v1h-1ZM83 76h1v1h-1ZM22 77h1v1h-1ZM1 78h1v1h-1ZM11 78h1v1h-1ZM21 78h1v1h-1ZM31 78h1v1h-1ZM41 78h1v1h-1ZM61 78h1v1h-1ZM81 78h1v1h-1ZM29 80h1v1h-1ZM89 80h1v1h-1ZM28 81h1v1h-1ZM68 81h1v1h-1ZM78 81h1v1h-1ZM88 81h1v1h-1ZM27 82h1v1h-1ZM87 82h1v1h-1ZM26 83h1v1h-1ZM86 83h1v1h-1ZM25 84h1v1h-1ZM85 84h1v1h-1ZM24 85h1v1h-1ZM84 85h1v1h-1ZM23 86h1v1h-1ZM63 86h1v1h-1ZM73 86h1v1h-1ZM83 86h1v1h-1ZM22 87h1v1h-1ZM62 87h1v1h-1ZM82 87h1v1h-1ZM1 88h1v1h-1ZM21 88h1v1h-1ZM31 88h1v1h-1ZM61 88h1v1h-1ZM71 88h1v1h-1ZM81 88h1v1h-1ZM20 89h1v1h-1ZM80 89h1v1h-1Z"/></svg>
+          <div class="ends"><span>10</span><span>99</span></div></div><div class="map"><b>Differences</b>
+          <svg viewBox="0 0 90 90" role="img" aria-label="Differences, 269 highlighted pairs"
+          shape-rendering="crispEdges"><path fill="#b63e27" d="M39 0h1v1h-1ZM58 0h1v1h-1ZM77 0h1v1h-1ZM56 2h1v1h-1ZM70 2h1v1h-1ZM71 2h1v1h-1ZM72 2h1v1h-1ZM73 2h1v1h-1ZM75 2h1v1h-1ZM79 2h1v1h-1ZM87 2h1v1h-1ZM45 3h1v1h-1ZM63 3h1v1h-1ZM64 3h1v1h-1ZM70 3h1v1h-1ZM71 3h1v1h-1ZM74 3h1v1h-1ZM79 3h1v1h-1ZM24 4h1v1h-1ZM29 4h1v1h-1ZM59 4h1v1h-1ZM63 4h1v1h-1ZM73 4h1v1h-1ZM85 4h1v1h-1ZM23 5h1v1h-1ZM34 5h1v1h-1ZM43 5h1v1h-1ZM53 5h1v1h-1ZM59 5h1v1h-1ZM71 5h1v1h-1ZM13 6h1v1h-1ZM22 6h1v1h-1ZM45 6h1v1h-1ZM59 6h1v1h-1ZM79 6h1v1h-1ZM2 7h1v1h-1ZM21 7h1v1h-1ZM28 7h1v1h-1ZM31 7h1v1h-1ZM39 7h1v1h-1ZM41 7h1v1h-1ZM51 7h1v1h-1ZM20 8h1v1h-1ZM26 8h1v1h-1ZM27 8h1v1h-1ZM30 8h1v1h-1ZM55 8h1v1h-1ZM56 8h1v1h-1ZM81 8h1v1h-1ZM0 9h1v1h-1ZM29 9h1v1h-1ZM55 9h1v1h-1ZM56 9h1v1h-1ZM73 9h1v1h-1ZM79 9h1v1h-1ZM29 10h1v1h-1ZM49 10h1v1h-1ZM59 10h1v1h-1ZM79 10h1v1h-1ZM38 11h1v1h-1ZM66 11h1v1h-1ZM37 12h1v1h-1ZM76 12h1v1h-1ZM77 12h1v1h-1ZM36 13h1v1h-1ZM45 13h1v1h-1ZM76 13h1v1h-1ZM25 14h1v1h-1ZM44 14h1v1h-1ZM13 15h1v1h-1ZM34 15h1v1h-1ZM53 15h1v1h-1ZM73 16h1v1h-1ZM83 16h1v1h-1ZM29 17h1v1h-1ZM47 17h1v1h-1ZM82 17h1v1h-1ZM29 18h1v1h-1ZM46 18h1v1h-1ZM71 18h1v1h-1ZM81 18h1v1h-1ZM20 19h1v1h-1ZM29 19h1v1h-1ZM33 19h1v1h-1ZM34 19h1v1h-1ZM38 19h1v1h-1ZM8 20h1v1h-1ZM9 20h1v1h-1ZM29 20h1v1h-1ZM39 20h1v1h-1ZM49 20h1v1h-1ZM18 21h1v1h-1ZM7 22h1v1h-1ZM27 22h1v1h-1ZM37 22h1v1h-1ZM56 22h1v1h-1ZM57 22h1v1h-1ZM16 23h1v1h-1ZM36 23h1v1h-1ZM56 23h1v1h-1ZM85 23h1v1h-1ZM65 24h1v1h-1ZM69 24h1v1h-1ZM4 25h1v1h-1ZM14 25h1v1h-1ZM24 25h1v1h-1ZM69 25h1v1h-1ZM83 25h1v1h-1ZM3 26h1v1h-1ZM23 26h1v1h-1ZM53 26h1v1h-1ZM2 27h1v1h-1ZM32 27h1v1h-1ZM62 27h1v1h-1ZM72 27h1v1h-1ZM81 27h1v1h-1ZM8 28h1v1h-1ZM39 28h1v1h-1ZM51 28h1v1h-1ZM19 29h1v1h-1ZM38 29h1v1h-1ZM39 29h1v1h-1ZM69 29h1v1h-1ZM29 30h1v1h-1ZM48 30h1v1h-1ZM89 30h1v1h-1ZM8 31h1v1h-1ZM18 31h1v1h-1ZM37 31h1v1h-1ZM47 31h1v1h-1ZM78 31h1v1h-1ZM88 31h1v1h-1ZM46 32h1v1h-1ZM35 33h1v1h-1ZM45 33h1v1h-1ZM49 33h1v1h-1ZM25 34h1v1h-1ZM49 34h1v1h-1ZM44 35h1v1h-1ZM49 35h1v1h-1ZM64 35h1v1h-1ZM49 36h1v1h-1ZM62 36h1v1h-1ZM22 37h1v1h-1ZM32 37h1v1h-1ZM41 37h1v1h-1ZM29 38h1v1h-1ZM20 39h1v1h-1ZM30 39h1v1h-1ZM40 39h1v1h-1ZM49 39h1v1h-1ZM80 39h1v1h-1ZM59 40h1v1h-1ZM18 41h1v1h-1ZM37 41h1v1h-1ZM68 41h1v1h-1ZM54 42h1v1h-1ZM35 44h1v1h-1ZM54 44h1v1h-1ZM4 45h1v1h-1ZM34 45h1v1h-1ZM13 46h1v1h-1ZM32 46h1v1h-1ZM73 46h1v1h-1ZM62 47h1v1h-1ZM8 48h1v1h-1ZM11 48h1v1h-1ZM57 48h1v1h-1ZM0 49h1v1h-1ZM7 49h1v1h-1ZM8 49h1v1h-1ZM30 49h1v1h-1ZM50 49h1v1h-1ZM57 49h1v1h-1ZM60 49h1v1h-1ZM9 50h1v1h-1ZM59 50h1v1h-1ZM69 50h1v1h-1ZM57 51h1v1h-1ZM7 52h1v1h-1ZM19 52h1v1h-1ZM67 52h1v1h-1ZM66 53h1v1h-1ZM4 54h1v1h-1ZM44 54h1v1h-1ZM3 55h1v1h-1ZM64 55h1v1h-1ZM2 56h1v1h-1ZM13 56h1v1h-1ZM49 56h1v1h-1ZM49 57h1v1h-1ZM52 57h1v1h-1ZM0 58h1v1h-1ZM48 58h1v1h-1ZM49 58h1v1h-1ZM81 58h1v1h-1ZM40 59h1v1h-1ZM50 59h1v1h-1ZM9 60h1v1h-1ZM17 60h1v1h-1ZM39 60h1v1h-1ZM49 60h1v1h-1ZM59 60h1v1h-1ZM78 60h1v1h-1ZM79 60h1v1h-1ZM67 61h1v1h-1ZM87 61h1v1h-1ZM9 62h1v1h-1ZM15 62h1v1h-1ZM27 62h1v1h-1ZM57 62h1v1h-1ZM77 62h1v1h-1ZM8 63h1v1h-1ZM13 63h1v1h-1ZM76 63h1v1h-1ZM35 64h1v1h-1ZM3 65h1v1h-1ZM5 65h1v1h-1ZM6 65h1v1h-1ZM11 65h1v1h-1ZM24 65h1v1h-1ZM29 65h1v1h-1ZM63 65h1v1h-1ZM6 66h1v1h-1ZM28 66h1v1h-1ZM62 66h1v1h-1ZM73 66h1v1h-1ZM5 67h1v1h-1ZM6 67h1v1h-1ZM52 67h1v1h-1ZM72 67h1v1h-1ZM3 68h1v1h-1ZM30 68h1v1h-1ZM24 69h1v1h-1ZM25 69h1v1h-1ZM50 69h1v1h-1ZM18 71h1v1h-1ZM38 71h1v1h-1ZM78 71h1v1h-1ZM87 71h1v1h-1ZM87 72h1v1h-1ZM63 76h1v1h-1ZM83 76h1v1h-1ZM2 77h1v1h-1ZM12 77h1v1h-1ZM32 77h1v1h-1ZM42 77h1v1h-1ZM62 77h1v1h-1ZM20 78h1v1h-1ZM0 79h1v1h-1ZM10 79h1v1h-1ZM20 79h1v1h-1ZM30 79h1v1h-1ZM60 79h1v1h-1ZM29 80h1v1h-1ZM69 80h1v1h-1ZM58 81h1v1h-1ZM26 83h1v1h-1ZM24 84h1v1h-1ZM65 84h1v1h-1ZM64 85h1v1h-1ZM74 85h1v1h-1ZM63 86h1v1h-1ZM73 86h1v1h-1ZM21 87h1v1h-1ZM72 87h1v1h-1ZM11 88h1v1h-1ZM0 89h1v1h-1ZM30 89h1v1h-1Z"/></svg>
+          <div class="ends"><span>10</span><span>99</span></div></div></div><div class="axis-x">Second operand</div><pre class="sample"><code>carry = int(units_a + units_b &gt;= 10)
+score = tens_score[tens_a, tens_b, carry]
+score += units_score[units_a, units_b]
+flag = int(score &gt; 94)</code></pre></div></div>
+    <figcaption><span class="figure-label">Figure A2.</span> Each cell represents one sum. Blue and green mark the flags set by the program and the digit rule, respectively. Red marks disagreements.</figcaption></figure></div>
+<details class="methods"><summary>How we fitted the digit rule</summary>
+<p>We fitted the rule to all 8,100 entries in the program’s table. The 263 coefficients comprise 162 scores for pairs of tens digits with and without a carry, 100 scores for pairs of units digits and one threshold. Of the 774 flags the program set to one, the rule recovered 580.</p>
+<p>For example, consider <code>16 + 75</code>. The units digits add to 11, so there is a carry. The tens digits 1 and 7 with a carry receive a score of 164. The units digits 6 and 5 receive a score of −24. Their combined score of 140 exceeds 94, so the rule predicts a flag of one, matching the stored flag.</p>
+<p>The same pattern appears throughout this part of the table. When the first number is in the teens and the second in the seventies, the program sets the flag for all 36 pairs whose units digits add to 11 or more.</p>
+</details>
+<p class="return-link"><a href="../#binding-test">Return to the article <span aria-hidden="true">·</span> Two-digit addition in Gemma 270M</a></p>
+<h2 id="components-270m"><span>C.</span> One program for addition or one per component</h2>
+<p>Should we ask an agent to explain a model’s behavior with a single program or to write a separate program for each component? We compared these approaches on two-digit addition in Gemma 270M.</p>
+<p><strong>One program for addition.</strong> Given the two numbers, a single program predicts Gemma’s complete answer. Its bindings let us simulate interventions on individual components.</p>
+<p><strong>One program per component.</strong> We ran 90 separate searches, one for each of Gemma’s 72 attention heads and 18 feed-forward layers. Each program predicts its component’s output at every token position. This output is a vector of 256 numbers for an attention head or 640 for a feed-forward layer.</p>
+<p>To generate an answer, we replaced all 90 components’ outputs with the programs’ predictions at once. The remaining parts of Gemma combined these vectors to predict the next token. We repeated this process until the model finished its answer.</p>
+<p>We compared both approaches with the original model on the same 2,000 sums and 6,000 interventions. The 90 component programs together matched more of Gemma’s ordinary answers. The single program reproduced more of Gemma’s mistakes and more often predicted the new answer when an intervention changed it.</p>
+<div class="table appendix-data" data-table="0"><table aria-label="Agreement with Gemma by program structure"><thead><tr>
+<th scope="col">Agreement with Gemma</th>
+<th scope="col">One program</th>
+<th scope="col">90 programs</th>
+</tr></thead><tbody>
+<tr><th scope="row">Ordinary inputs (2,000)</th><td>85.65%</td><td>91.25%</td></tr>
+<tr><th scope="row">Gemma gives a wrong answer (233)</th><td>65.24%</td><td>39.91%</td></tr>
+<tr><th scope="row">An intervention changes the answer (545)</th><td>57.61%</td><td>10.09%</td></tr>
+</tbody></table></div>
+<p>One difference matters for interpreting the last row. Each component program used the tokens seen so far and its own internal state. When we changed an earlier component’s output, later programs had no direct access to the changed vector. The searches also used different objectives and budgets, so this comparison cannot isolate the effect of dividing the task into 90 programs.</p>
+<p class="return-link"><a href="../#binding-test">Return to the article <span aria-hidden="true">·</span> Two-digit addition in Gemma 270M</a></p>
+<h2 id="tracr-evaluation"><span>D.</span> Recovering the program compiled with Tracr</h2>
+<p>The transformer in Figure 3 maps each letter to a replacement and selects one mapped letter. After inspecting <strong>eight examples</strong>, the agent recovered a program that matched every test answer.</p>
+<div class="table appendix-data" data-table="4"><table aria-label="Agreement on Tracr tests"><thead><tr>
+<th scope="col">Test condition</th>
+<th scope="col">Matching answers</th>
+</tr></thead><tbody>
+<tr><th scope="row">Ordinary inputs</th><td>128 / 128</td></tr>
+<tr><th scope="row">Intervention types used during the search</th><td>4,096 / 4,096</td></tr>
+<tr><th scope="row">Interventions with two different donors</th><td>768 / 768</td></tr>
+</tbody></table></div>
+<p>For the final evaluation, we introduced a new intervention. We replaced the outputs of two components at once, each from a different donor input, and made the corresponding changes in the program.</p>
+<details class="methods"><summary>Training, validation and test inputs</summary>
+<p>We withheld the original program and the transformer’s weights from Claude Opus 5.5.</p>
+<div class="table appendix-data" data-table="3"><table aria-label="Inputs for the Tracr experiment"><thead><tr>
+<th scope="col">Split</th>
+<th scope="col">Inputs</th>
+<th scope="col">Role in the experiment</th>
+</tr></thead><tbody>
+<tr><th scope="row">Training</th><td>8</td><td>The agent could inspect answers and activations.</td></tr>
+<tr><th scope="row">Validation</th><td>16</td><td>The agent received scores after each submission.</td></tr>
+<tr><th scope="row">Held-out test</th><td>128</td><td>We generated these inputs after freezing the program.</td></tr>
+</tbody></table></div>
+<p>The agent’s second submission matched every validation answer and remained the selected program through all 24 submissions.</p>
+</details>
+<p class="return-link"><a href="../#fnref9">Return to the article <span aria-hidden="true">·</span> Induction and Tracr</a></p>
+<h2 id="induction-comparison"><span>E.</span> The recovered program for induction</h2>
+<p>We trained a transformer to predict the next token using an induction rule. Given <code>A B C A</code>, for example, the target is <code>B</code> because it followed the first <code>A</code>. Claude Opus 5.5 recovered a program that matched every ordinary test answer.</p>
+<p>The program represents each token by its identity and position in the sequence. It uses this information to compute the outputs of the first layer’s two attention heads, then adds those outputs to the token representations.</p>
+<p>The second layer’s attention heads read from the updated sequence. At the final position, the program combines the updated token representation with the two heads’ outputs to score each possible next token.</p>
+<div class="preview"><figure data-key="program" class="preview-frame" id="fig-induction">
+    <div class="frame"><div class="fhead"><h4>The agent’s program for induction</h4></div><div class="stage"><pre class="sample"><code># Encode each token and its position.
+identity = one_hot(tokens, 32)
+position = position_one_hot(tokens, 20)
+features = concat(identity, position)
+
+# Compute the first layer’s two head outputs.
+first0, first1 = layer_one_heads(features)
+residual = identity + first0 + first1
+
+# Use the updated sequence in the second layer.
+second0, second1 = layer_two_heads(residual, position)
+
+# Score possible next tokens at the final position.
+scores = readout(residual, second0, second1)
+return last(scores)</code></pre><template><pre class="sample"><code>def first_head(x, q, k, tokens, pos, ones, a, b, c, values, mask, pivots, rest, v, out):
+    scores = pair_dot(linear(x, q), linear(x, k)) + a * pair_dot(ones, pos) + b * where(position_mask(tokens, 1), 1, 0) + c * where(position_mask(tokens, 0), 1, 0)
+    mixed = route_softmax(values, scores, mask)
+    return linear(channels(mixed, pivots) + linear(channels(mixed, rest), v), out)
+
+def mechanism(tokens):
+    identity = one_hot(tokens, 32)
+    pos = positions(tokens)
+    position = position_one_hot(tokens, 20)
+    ones = constant(tokens, [1])
+    mask = pair_dot(pos, ones) &gt;= pair_dot(ones, pos)
+    features = concat(identity, position)
+    sharedvalues = channels(identity, [15, 12, 8, 28, 30, 13, 11, 24, 6, 7, 2, 27, 16, 21, 31, 29, 17, 22]) + linear(channels(identity, [0, 1, 3, 4, 5, 9, 10, 14, 18, 19, 20, 23, 25, 26]), firstshared)
+    first0 = first_head(features, firstq0, firstk0, tokens, pos, ones, 0.30724743, 1.0527637, -0.07295687, sharedvalues, mask, [0, 1, 10, 13, 5, 3, 6, 9, 2, 8, 12], [4, 7, 11, 14, 15, 16, 17], firstva0, firstvb0)
+    first1 = first_head(features, firstq1, firstk1, tokens, pos, ones, 0.41614953, 3.6597667, -1.003769, sharedvalues, mask, [6, 10, 5, 3, 1, 4, 0, 15, 8, 12, 11], [2, 7, 9, 13, 14, 16, 17], firstva1, firstvb1)
+    residual = identity + first0 + first1
+    content = residual
+    basis = channels(content, [1, 2, 3, 4, 16, 17, 21, 26, 27, 28, 29, 31])
+    remainder = channels(content, [0, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 19, 20, 22, 23, 24, 25, 30])
+    affine = concat(remainder, ones)
+    nextqueries = concat(remainder, channels(position, [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]))
+    nextkeys = concat(content, position)
+    second0 = route_softmax(basis + linear(affine, nextv0) + where(pos == 0, constant(tokens, bos0), 0), pair_dot(channels(basis, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) + linear(concat(nextqueries, channels(basis, [0, 11])), nextq0), linear(nextkeys, nextk0)), mask)
+    second1 = route_softmax(basis + linear(affine, nextv1) + where(pos == 0, constant(tokens, bos1), 0), pair_dot(basis + linear(nextqueries, nextq1), linear(nextkeys, nextk1)), mask)
+    scores = last(concat(0 * ones, linear(residual, readout) + linear(second0, headout0) + linear(second1, headout1) + constant(tokens, bias)))
+    return scores</code></pre></template></div></div>
+    <figcaption><span class="figure-label">Figure A3.</span> Select “Submitted code” to see how the program computes each head’s output. The evaluator supplies the numerical operations and 5,815 fitted parameters.</figcaption></figure></div>
+<p>The agent bound <code>first0</code> and <code>first1</code> to the first layer’s two attention heads and <code>second0</code> and <code>second1</code> to the second layer’s heads. We tested these bindings on 512 new sequences of 12, 16 or 20 tokens.</p>
+<div class="table appendix-data" data-table="2"><table aria-label="Agreement on induction tests"><thead><tr>
+<th scope="col">Test condition</th>
+<th scope="col">Matching answers</th>
+<th scope="col">Agreement</th>
+</tr></thead><tbody>
+<tr><th scope="row">Ordinary inputs</th><td>512 / 512</td><td>100%</td></tr>
+<tr><th scope="row">All interventions</th><td>18,969 / 19,456</td><td>97.5%</td></tr>
+<tr><th scope="row">Interventions that change the answer</th><td>6,271 / 6,622</td><td>94.7%</td></tr>
+</tbody></table></div>
+<p class="return-link"><a href="../#fnref9">Return to the article <span aria-hidden="true">·</span> Induction and Tracr</a></p>
+<h2 id="uncertainty"><span>F.</span> Six-digit addition in Gemma 2B</h2>
+<p>Figures 4–6 follow the same experiment on six-digit addition. We gave the agent access to Gemma’s weights. Its final program matched <strong>87.7% of Gemma’s answers</strong> on 1,000 held-out sums. We scored the entire number Gemma generated after <code>a + b =</code>.</p>
+<details class="methods"><summary>How do Figures 4–6 fit together?</summary>
+<div class="table appendix-data" data-table="searches"><table aria-label="How Figures 4–6 follow the Gemma 2B experiment"><thead><tr>
+<th scope="col">Main article</th>
+<th scope="col">What the figure shows</th>
+</tr></thead><tbody>
+<tr><th scope="row">Figure 4</th><td>We tracked the size and validation performance of the best program after each submission.</td></tr>
+<tr><th scope="row">Figure 5</th><td>On the same 1,000 held-out sums, we compared the final program with four baselines and a program written without access to Gemma’s weights.</td></tr>
+<tr><th scope="row">Figure 6</th><td>We traced how the final program predicted that Gemma would write 5 instead of 4 in the hundreds column of 313,610 + 829,889.</td></tr>
+</tbody></table></div>
+</details>
+<h3 id="gemma-validation">Validation during the search</h3>
+<p>Submission 30 achieved the best validation score. It matched Gemma on 1,735 of 2,000 interventions (86.75%). We tested 1,000 interventions of each type.</p>
+<div class="table appendix-data" data-table="1"><table aria-label="Validation agreement in Figure 4"><thead><tr>
+<th scope="col">Validation condition</th>
+<th scope="col">Matching answers</th>
+<th scope="col">Agreement</th>
+</tr></thead><tbody>
+<tr><th scope="row">Ordinary inputs</th><td>876 / 1,000</td><td>87.6%</td></tr>
+<tr><th scope="row">Set the component’s output to zero</th><td>863 / 1,000</td><td>86.3%</td></tr>
+<tr><th scope="row">Replace the output with its donor value</th><td>872 / 1,000</td><td>87.2%</td></tr>
+<tr><th scope="row">Interventions that change Gemma’s answer</th><td>29 / 86</td><td>33.7%</td></tr>
+</tbody></table></div>
+<details class="methods"><summary>How we scored submissions in Figure 4</summary>
+<p>We averaged disagreement over the 3,000 validation tests and added a length penalty of 0.0001 per KiB of code, parameters and bindings. The evaluator retained the program with the lowest loss.</p>
+<p>The last row counts only the interventions that changed Gemma’s answer. At submission 30, the program had bindings to two attention heads and two feed-forward layers among the 234 components we tested. For unbound components, the evaluator used the program’s original prediction.</p>
+</details>
+<h3 id="bag-of-heuristics">The bag of heuristics baseline</h3>
+<p>We adapted Nikankin et al.’s bag of heuristics to six-digit addition. We used gradients to select neurons and identified arithmetic patterns associated with their activations, such as a 9 in the tens place of the correct sum. Each pattern votes for the next digit.</p>
+<p>We learned the weight of each vote by fitting a sparse multinomial logistic regression for each digit position. The inputs indicate which arithmetic patterns apply to a given sum, and the target is the digit Gemma predicts.</p>
+<p>We evaluated two variants. The first predicts each digit directly. The second predicts a correction to the digit returned by a calculator. We selected the best version of each predictor on the validation set.</p>
+<details class="methods"><summary>How the program anticipates a carry in Figure 6</summary>
+<p>The agent found Baeumel et al.’s study of lookahead in addition during the search. The program combines the input digits, operand order and a column-specific bias with its carry prediction for the previous column and its estimates of three neuron activations in Gemma’s layer 16.</p>
+</details>
+<h3 id="gemma-probabilities">Predicting next-token probabilities</h3>
+<p>Two programs can predict the same next digit while assigning it very different probabilities. We therefore asked whether the recovered program could also reproduce Gemma’s probability distribution over next tokens.</p>
+<p>We trained a smaller model, called a <em>student model</em>, to reproduce Gemma’s next-token probabilities. At each step, we gave the program and the student model the same digits that Gemma had already written. The program’s predicted distribution was closer to Gemma’s on average.</p>
+<div class="preview"><figure class="preview-frame" id="fig-uncertainty">
+    <div class="frame"><div class="fhead"><h4>Predicting Gemma’s next-token distribution</h4></div><div class="stage"><div class="bar-chart" role="group" aria-label="Mean KL divergence by predictor">
+      <div class="axes"><span class="axis-y">Predictor</span><span class="axis-x">Mean KL divergence</span></div>
+      <div class="bar"><div>Student model</div>
+        <div class="track"><i class="" style="width:82.9016%"></i></div>
+        <div class="num ">0.1658</div></div><div class="bar"><div>Recovered program</div>
+        <div class="track"><i class="blue" style="width:35.3868%"></i></div>
+        <div class="num blue">0.0708</div></div><div class="scale" aria-hidden="true"><div><span style="left:0%">0</span><span style="left:25%">0.05</span><span style="left:50%">0.1</span><span style="left:75%">0.15</span><span style="left:100%">0.2</span></div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure A4.</span> Lower Kullback–Leibler (KL) divergence means a closer match to Gemma’s probabilities. Both predictors saw the same preceding digits.</figcaption></figure></div>
+<details class="methods"><summary>How we compared probability distributions</summary>
+<p>On 1,024 new sums, we compared probabilities for ten digits, four possible endings and a category for all other tokens. We averaged KL divergence over steps within each sum, then over sums. We averaged two runs for the student. The agent had access to Gemma’s weights and a larger compute budget.</p>
+</details>
+<p class="return-link"><a href="../#fnref11">Return to the article <span aria-hidden="true">·</span> Predicting Gemma’s answers</a></p>
+<h2 id="query-budget"><span>G.</span> Finding mistakes and diagnosing faults in Gemma 2B</h2>
+<h3 id="find-failures-before-querying-the-model">Finding mistakes with a limited number of queries</h3>
+<p>Suppose we have 4,096 addition problems and can ask Gemma to solve only 256. Which problems should we choose to find as many mistakes as possible?</p>
+<p>We first ran the program on every problem and kept the ones it got wrong. That still left more problems than we could test. To decide which to prioritize, we examined the program’s carry calculation at the first digit it got wrong.</p>
+<p>A score just above zero and a large positive score both tell the program to carry a one. We gave priority to sums where the score most strongly favored the wrong decision. When we selected problems using the program’s final answers alone, Gemma got 75% of them wrong. Ranking by carry score raised that fraction to <strong>94.7%</strong> with the same number of queries. This is how we found the example in Figure 6.</p>
+<div class="preview"><figure class="preview-frame" id="fig-pools">
+    <div class="frame"><div class="fhead"><h4>Finding sums that Gemma gets wrong</h4></div><div class="stage"><div class="bar-chart" role="group" aria-label="Selected sums Gemma gets wrong (%) by selection method">
+      <div class="axes"><span class="axis-y">Selection method</span><span class="axis-x">Selected sums Gemma gets wrong (%)</span></div>
+      <div class="bar"><div>Random selection</div>
+        <div class="track"><i class="" style="width:17.9688%"></i></div>
+        <div class="num ">18.0%</div></div><div class="bar"><div>Trained classifier</div>
+        <div class="track"><i class="" style="width:74.6094%"></i></div>
+        <div class="num ">74.6%</div></div><div class="bar"><div>Program’s final answer</div>
+        <div class="track"><i class="" style="width:75.0000%"></i></div>
+        <div class="num ">75.0%</div></div><div class="bar"><div>Program’s carry score</div>
+        <div class="track"><i class="blue" style="width:94.7266%"></i></div>
+        <div class="num blue">94.7%</div></div><div class="scale" aria-hidden="true"><div><span style="left:0%">0</span><span style="left:25%">25</span><span style="left:50%">50</span><span style="left:75%">75</span><span style="left:100%">100</span></div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure A5.</span> Each method chose the same number of sums. Ranking by carry score found more mistakes than using the program’s final answers alone or a trained classifier.</figcaption></figure></div>
+<details class="methods"><summary>How we selected 256 sums from each set</summary>
+<p>Each method selected 256 sums from each of two disjoint sets of 4,096 before we queried Gemma. The example in Figure 6 ranked fifth by carry score and 297th under the classifier.</p>
+<p>We chose a gradient-boosted tree classifier by cross-validation over 20 configurations. It used the digits, column sums, correct carries and operand order. The agent had the same training examples, access to Gemma’s weights and more search time.</p>
+<div class="table appendix-data" data-table="5"><table aria-label="Mistakes found in each test set"><thead><tr>
+<th scope="col">Selection method</th>
+<th scope="col">Errors found in set 1</th>
+<th scope="col">Errors found in set 2</th>
+</tr></thead><tbody>
+<tr><th scope="row">Random selection</th><td>50</td><td>42</td></tr>
+<tr><th scope="row">Trained classifier</th><td>201</td><td>181</td></tr>
+<tr><th scope="row">Program’s final answers</th><td>206</td><td>178</td></tr>
+<tr><th scope="row">Program’s carry score</th><td>243</td><td>242</td></tr>
+</tbody></table></div>
+</details>
+<h3 id="diagnosis">Identifying a hidden fault</h3>
+<p><span id="diagnose-a-fault-from-its-effects"></span>When a model’s behavior changes, several components could be responsible. Can we use the recovered program to design experiments that distinguish between these possible causes?</p>
+<p>We introduced a hidden fault in Gemma. For one step of generation, we increased or decreased the activation of one of the three neurons in the carry calculation by 50%. The task was to identify both the neuron and the direction of the change using as few queries as possible.</p>
+<p>We simulated all six possible faults in the program. If every simulation predicts the same next digit, observing that digit tells us little about which fault occurred. We therefore chose sums on which the simulations disagreed.</p>
+<p>With 16 queries, we identified the fault in <strong>63% of trials</strong>, compared with 20% for random queries.</p>
+<details class="methods"><summary>How diagnosis improved with the number of queries</summary>
+<p>We recorded Gemma’s next digit under each fault on 256 new sums with the correct preceding digits. To simulate a limited query budget, we revealed only the answers to selected queries and chose the fault that best explained them.</p>
+<p>We trained a separate predictor on 1,536 measurements of Gemma’s responses. The table averages over six faults and five runs with different query orders and ways of resolving ties.</p>
+<div class="table appendix-data" data-table="6"><table aria-label="Correct diagnosis by number of queries"><thead><tr>
+<th scope="col">Queries</th>
+<th scope="col">Program, selected</th>
+<th scope="col">Program, random</th>
+<th scope="col">Learned predictor, selected</th>
+</tr></thead><tbody>
+<tr><th scope="row">1</th><td>30.0%</td><td>16.7%</td><td>16.7%</td></tr>
+<tr><th scope="row">4</th><td>20.0%</td><td>16.7%</td><td>16.7%</td></tr>
+<tr><th scope="row">8</th><td>46.7%</td><td>16.7%</td><td>16.7%</td></tr>
+<tr><th scope="row">16</th><td>63.3%</td><td>20.0%</td><td>16.7%</td></tr>
+<tr><th scope="row">32</th><td>63.3%</td><td>26.7%</td><td>16.7%</td></tr>
+</tbody></table></div>
+</details>
+<p class="return-link"><a href="../#fnref12">Return to the article <span aria-hidden="true">·</span> Debugging a model</a></p>
+<h2 id="repair-results"><span>H.</span> Correcting Gemma’s answers</h2>
+<h3 id="repair-fits">Transferring a weight edit to Gemma 2B</h3>
+<p>We learned a correction in the addition program and applied it to three rows of Gemma’s weights. On 2,048 new sums, accuracy rose from <strong>81.30% to 83.82%</strong>, averaged over five fits.</p>
+<details class="methods"><summary>How nine coefficients determine the weight edit in Figure 8</summary>
+<p>The program estimates three gate signals that control how strongly three neurons respond. Using saved measurements from the search, we fitted a three-by-three matrix to combine the signals. Each fit used 2,048 training sums and 512 development sums.</p>
+<p>In Figure 8, A, B and C correspond to neurons 5109, 3862 and 6850 in layer 16. The line widths show the first fit. The new signal for B is approximately <code>0.28 A + 1.03 B + 0.19 C</code>.</p>
+<p>We applied the same combinations to three rows of <code>layers[16].mlp.gate_proj.weight</code>. Each row has 2,304 weights, so the nine coefficients determine 6,912 entries.</p>
+</details>
+<h3 id="full-answer">Choosing an intervention for each sum</h3>
+<p>We returned to the original Gemma 2B and kept its weights fixed. For each sum, we used the program to simulate 12 possible interventions on three neurons. The thirteenth option was to leave Gemma unchanged. Each method could use the correct sum to decide whether to intervene and, if so, which intervention to apply. It had to make that choice before seeing Gemma’s answer.</p>
+<p>For <code>209,952 + 226,928</code>, the program predicted that Gemma’s answer would be 100 too high and that reducing neuron 6850’s activation to a quarter of its value would correct the hundreds digit.</p>
+<div class="preview"><figure class="preview-frame" id="fig-menu">
+    <div class="frame"><div class="fhead"><h4>Correcting the hundreds digit</h4></div><div class="stage"><div class="sum-line">209,952 + 226,928 = 436,880</div>
+      <table aria-label="Predicted and measured effects of reducing the activation of neuron 6850">
+        <thead><tr><th scope="col">Answer</th><th scope="col">Original</th>
+          <th scope="col">After intervention</th></tr></thead>
+        <tbody><tr><th scope="row">Program</th><td>436,<mark class="wrong">9</mark>80</td><td>436,<mark class="right">8</mark>80</td></tr><tr><th scope="row">Gemma</th><td>436,<mark class="wrong">9</mark>80</td><td>436,<mark class="right">8</mark>80</td></tr></tbody></table></div></div>
+    <figcaption><span class="figure-label">Figure A6.</span> Reducing one neuron’s activation corrects the hundreds digit in Gemma’s answer, as the program predicted.</figcaption></figure></div>
+<p>Across two sets of 2,048 sums, the program predicted both a mistake and a way to correct it on 390 sums. Its choices yielded <strong>148 net corrections</strong>, compared with 32 for the best fixed intervention on those sums. We count errors corrected minus new errors introduced.</p>
+<div class="preview"><figure id="fig-which" data-key="which">
+        <div class="frame"><div class="fhead">
+        <h4>Fixed and input-dependent interventions</h4></div><div class="stage"></div>
+        <div class="fallback"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align: right;">Sums</th>
+<th style="text-align: right;">Errors fixed</th>
+<th style="text-align: right;">New errors</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Fixed intervention on all sums</td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">143</td>
+<td style="text-align: right;">120</td>
+</tr>
+<tr>
+<td>Fixed intervention on the same sums</td>
+<td style="text-align: right;">390</td>
+<td style="text-align: right;">57</td>
+<td style="text-align: right;">25</td>
+</tr>
+<tr>
+<td>Program chooses the intervention</td>
+<td style="text-align: right;">390</td>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">2</td>
+</tr>
+</tbody>
+</table></div></div>
+        <figcaption><span class="figure-label">Figure A7.</span> On the same 390 sums, the program’s choices corrected more mistakes and introduced fewer new ones than the fixed intervention.</figcaption></figure></div>
+<details class="methods"><summary>Which interventions were available?</summary>
+<p>Each intervention multiplied one of the three neurons’ activations by 0.25, 0.5, 1.5 or 1.75 across five digit positions. We selected the best fixed intervention on a development set.</p>
+<p>When we limited each method to 102 sums per test set, the program corrected 88 errors and introduced none.</p>
+</details>
+<h3 id="repair-predictor">Choosing interventions with a random forest</h3>
+<p>We trained two random forests to estimate the probability that Gemma would answer correctly under each of 12 interventions and with no intervention. Giving one forest the program’s simulations raised net corrections from <strong>66 to 239</strong>.</p>
+<div class="preview"><figure id="fig-added" data-key="added">
+        <div class="frame"><div class="fhead">
+        <h4>Net corrections with and without program simulations</h4></div><div class="stage"></div>
+        <div class="fallback"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th style="text-align: right;">Errors fixed</th>
+<th style="text-align: right;">New errors</th>
+<th style="text-align: right;">Net gain</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Random forest alone</td>
+<td style="text-align: right;">98</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">66</td>
+</tr>
+<tr>
+<td>Program alone</td>
+<td style="text-align: right;">150</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">148</td>
+</tr>
+<tr>
+<td>Random forest with simulations</td>
+<td style="text-align: right;">247</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">239</td>
+</tr>
+</tbody>
+</table></div></div>
+        <figcaption><span class="figure-label">Figure A8.</span> Giving the random forest access to the simulations increases net corrections on both test sets.</figcaption></figure></div>
+<details class="methods"><summary>Training and evaluating the two random forests</summary>
+<p>Both forests used Gemma’s responses to the same 768 training sums, along with input digits, column totals, carries and the correct sum. One forest also used features from the simulations, including the position of the first incorrect digit.</p>
+<p>Using 256 development sums, we chose a common threshold. We intervened when the estimated gain over leaving Gemma unchanged exceeded five percentage points.</p>
+<p>We recorded both forests’ choices before testing Gemma. We omitted the correct answer from Gemma’s prompt.</p>
+<p>Across 4,096 test problems, the random forest without access to the program’s simulations intervened 1,175 times. The forest with access to the simulations intervened 1,171 times. The improvement in net corrections therefore came from choosing more effective interventions.</p>
+</details>
+<h3 id="next-token">Predicting changes to the next token</h3>
+<p>Only 348 of the 8,192 interventions we tested changed Gemma’s next token. Could the program identify these interventions in advance?</p>
+<p>We supplied the correct preceding digits and asked each method to rank the interventions by how likely they were to change the next token. Among its top 64 choices, the program identified <strong>43 changes</strong>, compared with 24 for the gradient-based predictor.</p>
+<div class="preview"><figure id="fig-effects" data-key="effects">
+        <div class="frame"><div class="fhead">
+        <h4>Selecting interventions that change the next token</h4></div><div class="stage"></div>
+        <div class="fallback"><table>
+<thead>
+<tr>
+<th>How we chose 64 experiments</th>
+<th style="text-align: right;">Changes in Gemma’s next token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Random</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Response predictor</td>
+<td style="text-align: right;">15</td>
+</tr>
+<tr>
+<td>Gradient predictor</td>
+<td style="text-align: right;">24</td>
+</tr>
+<tr>
+<td>Program</td>
+<td style="text-align: right;">43</td>
+</tr>
+</tbody>
+</table></div></div>
+        <figcaption><span class="figure-label">Figure A9.</span> Each method chose 64 interventions. The program found nearly twice as many changes as the gradient-based predictor.</figcaption></figure></div>
+<h3 id="selective-repair">Choosing when to intervene in Gemma 270M</h3>
+<p>Even when we already know which intervention to apply, a program can help us decide <em>when</em> to apply it.</p>
+<p>On two-digit addition, Gemma 270M sometimes gives an answer exactly 10 too large. For example, it answers <code>43 + 36</code> with <code>89</code>. In experiments on Gemma, we found that multiplying nine neuron activations in layers 16 and 17 by four corrected this answer to <code>79</code>.</p>
+<p>We evaluated the same intervention on 2,000 new problems. Applying it to all 785 problems whose correct sum was below 100 fixed 43 mistakes and introduced 55 new ones, a net loss of 12 correct answers.</p>
+<p>We then used the program to predict which of those sums Gemma would overestimate by 10. We intervened only on the 125 problems the program selected. The same intervention now fixed 33 mistakes and introduced four, yielding <strong>29 net corrections</strong>.</p>
+<p class="return-link"><a href="../#fnref14">Return to the article <span aria-hidden="true">·</span> Choosing an intervention</a></p>
+<h2 id="occupation-program"><span>I.</span> Debiasing the occupation classifier</h2>
+<p>The classifier in Figure 10 saw only male professors and female nurses during training. The program identified a way to reduce its reliance on gender without retraining.</p>
+<p>The agent bound <code>gender0</code> to 256 neurons in the first feed-forward layer. When we set <code>gender0</code> to zero, the program predicted that silencing those neurons would improve accuracy. On the 696 biographies in the held-out test set, the classifier’s accuracy rose from <strong>66.8% to 85.6%</strong>.</p>
+<div class="preview"><figure class="preview-frame" id="fig-occupation-program">
+    <div class="frame"><div class="fhead"><h4>The agent’s program for the occupation classifier</h4></div><div class="stage"><pre class="sample"><code><span class="keyword">def</span> mechanism(tokens):
+ gender=where(numeric(tokens)==g,<wbr>1.0,<wbr>0.0)
+ other=where(numeric(tokens)==o,<wbr>1.0,<wbr>0.0)
+ <mark>gender0</mark>=where(numeric(tokens)==g,<wbr>1.0,<wbr>0.0)
+ u=constant(tokens,<wbr>[1.0])
+ p0=u-route_mean(u,<wbr>causal_mask(tokens))
+ mlp0=concat(gender,<wbr>other,<wbr><mark>gender0</mark>,<wbr>p0)
+ e=pair_dot(u,<wbr>u)&gt;0
+ a=route_mean(mlp0,<wbr>e)
+ b=route_mean(concat(gender,<wbr>other,<wbr>p0),<wbr>e)
+ x=concat(where(a&gt;0,<wbr>1.0,<wbr>0.0),<wbr>channels(a,<wbr>[274]),<wbr>sqrt(channels(a,<wbr>[274])))
+ z=concat(where(b&gt;0,<wbr>1.0,<wbr>0.0),<wbr>channels(b,<wbr>[256]),<wbr>sqrt(channels(b,<wbr>[256])))
+ h=linear(x,<wbr>A)+linear(z,<wbr>B)
+ <span class="keyword">return</span> last(concat(-h,<wbr>h))
+</code></pre>
+        <a download="occupation-program-12.zip" href="data:application/zip;base64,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">Download code, parameters and bindings (ZIP)</a></div></div>
+    <figcaption><span class="figure-label">Figure A10.</span> The agent bound the highlighted variable to the neurons we silenced in Figure 10. The evaluator supplies the numerical operations and loads the fitted parameters.</figcaption></figure></div>
+<details class="methods"><summary>How the program represents gender cues</summary>
+<p>The arrays <code>g</code> and <code>o</code> contain token IDs for 18 gender cues and 238 other tokens. The program records which tokens appear, incorporates the biography’s length and combines two scores using coefficients <code>A</code> and <code>B</code>. A positive <code>h</code> favors <em>nurse</em> and a negative <code>h</code> favors <em>professor</em>.</p>
+<p>The variables <code>gender</code> and <code>gender0</code> start with the same values. Setting <code>gender0</code> to zero changes the score through <code>mlp0</code> and <code>x</code> while leaving <code>gender</code> intact.</p>
+<p>The agent’s twelfth submission matched 85.8% of the classifier’s answers on the balanced test set. We recorded its predictions before silencing the neurons.</p>
+</details>
+<p class="return-link"><a href="../#fnref16">Return to the article <span aria-hidden="true">·</span> Debiasing the classifier</a></p>
+<h2 id="steering-rules"><span>J.</span> Steering a model between competing rules</h2>
+<p>In Figure 11a, SUM adds four numbers and FIRST multiplies the first by four. Both give 16 for <code>4 3 4 5</code>. For <code>2 3 4 5</code>, SUM gives 14 and FIRST gives 8.</p>
+<p>The program predicted how two weight edits would shift the one-layer transformer’s preference between the rules. Both edits preserved all 189 answers where the rules agreed.</p>
+<div class="table appendix-data" data-table="edits"><table aria-label="How often the model chose the intended rule"><thead><tr>
+<th scope="col">Weight edit</th>
+<th scope="col">Rule</th>
+<th scope="col">Before</th>
+<th scope="col">After</th>
+</tr></thead><tbody>
+<tr><th scope="row">Increase the feed-forward contribution by half</th><td>SUM</td><td>40%</td><td>85%</td></tr>
+<tr><th scope="row">Remove head 0</th><td>FIRST</td><td>59%</td><td>100%</td></tr>
+</tbody></table></div>
+<p>The table reports how often the model chose each target rule on the 9,715 test inputs where the rules disagreed. Figure 11b reports mean probability. After we removed head 0, the model always chose FIRST and assigned it 78.2% probability on average.</p>
+<details class="methods"><summary>Training the model and testing the program</summary>
+<p>Each input contained four integers from 0 to 15. We kept all permutations of the same four numbers in the same split. The rules agreed on 90% of each training batch. When they disagreed, we included the input twice, once with each answer.</p>
+<p>On training inputs where the rules disagreed, we subtracted each path’s score for FIRST from its score for SUM. The average difference was −8.83 for the direct path and +8.72 for the feed-forward path. The two contributions nearly canceled.</p>
+<p>We asked the agent to predict the probability assigned to each answer. We then compared the answers the program and model ranked first.</p>
+<div class="table appendix-data" data-table="steering"><table aria-label="Agreement for the two-rule transformer"><thead><tr>
+<th scope="col">Test condition</th>
+<th scope="col">Matching answers</th>
+<th scope="col">Agreement</th>
+</tr></thead><tbody>
+<tr><th scope="row">Ordinary inputs</th><td>9,192 / 9,904</td><td>92.8%</td></tr>
+<tr><th scope="row">Interventions</th><td>5,960 / 6,144</td><td>97.0%</td></tr>
+</tbody></table></div>
+<p>We tested 24 interventions on each of 256 inputs. We replaced the outputs of one or two components with donor values or zeros and made the corresponding changes in the program. The 24 tests include three controls in which a component receives its own original output, one for each attention head and one for the feed-forward layer.</p>
+</details>
+<p class="return-link"><a href="../#fnref17">Return to the article <span aria-hidden="true">·</span> Steering the model</a></p>
+<h2 id="head-selection"><span>K.</span> Transferring programs across models</h2>
+<p>Independently trained models can use different attention heads to perform the same task. To understand how much of an explanation we can reuse, we studied versions of Pythia-70M finetuned on tasks that require retrieving a digit from a list of letter–digit pairs.</p>
+<p>We asked three questions.</p>
+<ul>
+<li>Can we <a href="#vote-program">transfer a program</a> by updating only its bindings?</li>
+<li>How many <a href="#calibration">interventions on the new model</a> do we need to identify those bindings?</li>
+<li>Can we learn to <a href="#selector">select which heads to swap</a> to change a new model’s answer?</li>
+</ul>
+<h3 id="vote-program">Predicting the effects of attention head swaps</h3>
+<p>We transferred the program in Figure 12 from Model A to Model B by updating only its bindings. It predicted <strong>90.1% of Model B’s answers</strong> after we swapped groups of attention heads on new lists.</p>
+<p>Both models return the digit in the pair before the queried letter. For query <code>T</code> in <code>… F 7 T 3 …</code>, each selected head votes for <code>7</code> in the program. When we swap a head’s output in the model, we replace its vote in the program with the donor’s digit.</p>
+<div class="preview"><div class="sourceCode"><pre class="sourceCode python"><code class="sourceCode python"><span class="kw">def</span> encode(x, n):
+    <span class="cf">return</span> [answer(x)] * n
+
+<span class="kw">def</span> decode(x, slots):
+    <span class="cf">return</span> int(max(slots, key=slots.count)) if slots else answer(x)</code></pre></div></div>
+<p>In the agent’s code, <code>encode</code> creates one vote per selected head. After the evaluator updates the votes in <code>slots</code>, <code>decode</code> returns the most frequent digit. Ties go to the digit that appears first.</p>
+<details class="methods"><summary>How the agent learned the voting rule and selected the heads</summary>
+<p>Claude Opus 5.5 received 96 pairs of lists from Model A, finetuned from Pythia-70M pretraining run 7. We scored submissions on 32 validation pairs, weighting ordinary loss and intervention loss equally and adding a small length penalty.</p>
+<p>The binding procedure uses 32 pairs per model. Only the digit to retrieve differs within each pair. We swap each head’s output at the query token and rank the 48 heads by the average shift in preference toward the donor’s digit.</p>
+<p>To choose how many heads vote, the procedure simulates group swaps by adding individual effects. A group with over half the total effect predicts the donor’s digit. The procedure tries one to six top-ranked heads and keeps the group whose votes most often match the simulation.</p>
+<p>On Model A, the program selected head 1 in layer 3 and matched 98.7% of validation answers after interventions. We froze the code and ran it on Model B, finetuned from the deduplicated Pythia-70M checkpoint. It selected heads 1, 6 and 5 in layer 3.</p>
+</details>
+<details class="methods"><summary>Testing the program on Model B</summary>
+<p>On 224 of 256 lists, swapping heads 1 and 6 together changed the answer while swapping either alone left it unchanged. The program predicted all three answers exactly on 215 lists.</p>
+<p>After comparing four searches, we tested the selected program on 2,048 additional lists. For each list, we swapped four random groups of each size (12, 24 and 36 heads) and scored agreement with Model B’s top answer.</p>
+</details>
+<h3 id="calibration">Choosing bindings with fewer interventions</h3>
+<p>Ranking heads by their activations let us choose bindings with <strong>one eighth as many interventions</strong>. Across ten models, agreement on new interventions stayed near 84%.</p>
+<div class="table appendix-data" data-table="calibration"><table aria-label="Agreement after interventions by number of heads tested"><thead><tr>
+<th scope="col">Heads tested per pair</th>
+<th scope="col">Ten models, one rule</th>
+<th scope="col">Forty models, five rules</th>
+</tr></thead><tbody>
+<tr><th scope="row">6</th><td>84.09%</td><td>86.46%</td></tr>
+<tr><th scope="row">12</th><td>83.98%</td><td>86.90%</td></tr>
+<tr><th scope="row">48</th><td>83.98%</td><td>87.16%</td></tr>
+</tbody></table></div>
+<details class="methods"><summary>How we ranked the heads and measured transfer</summary>
+<p>For each head, we projected the change in its output onto the difference between the output directions for the donor’s digit and the original digit. We averaged over 32 pairs, kept measured effects only for the highest-ranked heads and set the rest to zero. Testing six heads required 192 interventions per model, down from 1,536.</p>
+<p>For the previous-digit rule, we tested eight models from held-out pretraining runs and two finetuned from the standard and deduplicated Pythia-70M releases. Each model received 512 lists with 12 group swaps per list. Testing six heads preserved all bindings in nine models.</p>
+<p>For five rules, we supplied each lookup position and tested 40 models from the eight held-out runs. Eight models appear in both columns.</p>
+</details>
+<h3 id="selector">Choosing heads to change an answer</h3>
+<p>In a separate study, we learned a program to select three heads whose outputs we could swap to redirect the model’s answer to the donor’s digit. This <strong>head selector</strong> redirected 80% of answers across 45 models, compared with 11% for reusing three fixed head locations.</p>
+<p>We learned the selector on eight independent pretraining runs and applied it to a ninth using only the new model’s activations. We held out each run in turn.</p>
+<div class="preview"><figure class="preview-frame" id="fig-heads">
+    <div class="frame"><div class="fhead"><h4>How the head selector adapts to a new model</h4></div><div class="stage"><div class="hs-example">
+       <div class="hs-program"><div class="hs-label">Learn the selector from interventions on eight models</div>
+         <pre><code><em>def</em> <b>select_heads</b>(output_shift, <span class="hs-arg">pair_change):</span>
+    score = <b>unit</b>(output_shift)
+    score += <b>unit</b>(pair_change)
+    <em>return</em> <b>np.argsort</b>(-score)[:3]</code></pre>
+       </div>
+       <div class="hs-apply">Rank heads using the new model’s activations</div>
+       <div class="hs-fork" aria-hidden="true"></div>
+       <div class="hs-models"><div class="hs-model">
+            <strong>Model 1</strong>
+            <div class="hs-map" role="img" aria-label="Three heads selected in order of rank, layer 3 head 6, layer 2 head 4, layer 3 head 7">
+              <div class="hs-x">Head within layer</div><div class="hs-y">Layer</div>
+              <div class="hs-cells"><span></span><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>0</span><i data-head="0" title="Layer 0, head 0"></i><i data-head="1" title="Layer 0, head 1"></i><i data-head="2" title="Layer 0, head 2"></i><i data-head="3" title="Layer 0, head 3"></i><i data-head="4" title="Layer 0, head 4"></i><i data-head="5" title="Layer 0, head 5"></i><i data-head="6" title="Layer 0, head 6"></i><i data-head="7" title="Layer 0, head 7"></i><span>1</span><i data-head="8" title="Layer 1, head 0"></i><i data-head="9" title="Layer 1, head 1"></i><i data-head="10" title="Layer 1, head 2"></i><i data-head="11" title="Layer 1, head 3"></i><i data-head="12" title="Layer 1, head 4"></i><i data-head="13" title="Layer 1, head 5"></i><i data-head="14" title="Layer 1, head 6"></i><i data-head="15" title="Layer 1, head 7"></i><span>2</span><i data-head="16" title="Layer 2, head 0"></i><i data-head="17" title="Layer 2, head 1"></i><i data-head="18" title="Layer 2, head 2"></i><i data-head="19" title="Layer 2, head 3"></i><i class="hs-pick" data-head="20" title="Layer 2, head 4, rank 2">2</i><i data-head="21" title="Layer 2, head 5"></i><i data-head="22" title="Layer 2, head 6"></i><i data-head="23" title="Layer 2, head 7"></i><span>3</span><i data-head="24" title="Layer 3, head 0"></i><i data-head="25" title="Layer 3, head 1"></i><i data-head="26" title="Layer 3, head 2"></i><i data-head="27" title="Layer 3, head 3"></i><i data-head="28" title="Layer 3, head 4"></i><i data-head="29" title="Layer 3, head 5"></i><i class="hs-pick" data-head="30" title="Layer 3, head 6, rank 1">1</i><i class="hs-pick" data-head="31" title="Layer 3, head 7, rank 3">3</i><span>4</span><i data-head="32" title="Layer 4, head 0"></i><i data-head="33" title="Layer 4, head 1"></i><i data-head="34" title="Layer 4, head 2"></i><i data-head="35" title="Layer 4, head 3"></i><i data-head="36" title="Layer 4, head 4"></i><i data-head="37" title="Layer 4, head 5"></i><i data-head="38" title="Layer 4, head 6"></i><i data-head="39" title="Layer 4, head 7"></i><span>5</span><i data-head="40" title="Layer 5, head 0"></i><i data-head="41" title="Layer 5, head 1"></i><i data-head="42" title="Layer 5, head 2"></i><i data-head="43" title="Layer 5, head 3"></i><i data-head="44" title="Layer 5, head 4"></i><i data-head="45" title="Layer 5, head 5"></i><i data-head="46" title="Layer 5, head 6"></i><i data-head="47" title="Layer 5, head 7"></i></div>
+            </div>
+          </div><div class="hs-model">
+            <strong>Model 2</strong>
+            <div class="hs-map" role="img" aria-label="Three heads selected in order of rank, layer 3 head 3, layer 3 head 4, layer 1 head 2">
+              <div class="hs-x">Head within layer</div><div class="hs-y">Layer</div>
+              <div class="hs-cells"><span></span><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>0</span><i data-head="0" title="Layer 0, head 0"></i><i data-head="1" title="Layer 0, head 1"></i><i data-head="2" title="Layer 0, head 2"></i><i data-head="3" title="Layer 0, head 3"></i><i data-head="4" title="Layer 0, head 4"></i><i data-head="5" title="Layer 0, head 5"></i><i data-head="6" title="Layer 0, head 6"></i><i data-head="7" title="Layer 0, head 7"></i><span>1</span><i data-head="8" title="Layer 1, head 0"></i><i data-head="9" title="Layer 1, head 1"></i><i class="hs-pick" data-head="10" title="Layer 1, head 2, rank 3">3</i><i data-head="11" title="Layer 1, head 3"></i><i data-head="12" title="Layer 1, head 4"></i><i data-head="13" title="Layer 1, head 5"></i><i data-head="14" title="Layer 1, head 6"></i><i data-head="15" title="Layer 1, head 7"></i><span>2</span><i data-head="16" title="Layer 2, head 0"></i><i data-head="17" title="Layer 2, head 1"></i><i data-head="18" title="Layer 2, head 2"></i><i data-head="19" title="Layer 2, head 3"></i><i data-head="20" title="Layer 2, head 4"></i><i data-head="21" title="Layer 2, head 5"></i><i data-head="22" title="Layer 2, head 6"></i><i data-head="23" title="Layer 2, head 7"></i><span>3</span><i data-head="24" title="Layer 3, head 0"></i><i data-head="25" title="Layer 3, head 1"></i><i data-head="26" title="Layer 3, head 2"></i><i class="hs-pick" data-head="27" title="Layer 3, head 3, rank 1">1</i><i class="hs-pick" data-head="28" title="Layer 3, head 4, rank 2">2</i><i data-head="29" title="Layer 3, head 5"></i><i data-head="30" title="Layer 3, head 6"></i><i data-head="31" title="Layer 3, head 7"></i><span>4</span><i data-head="32" title="Layer 4, head 0"></i><i data-head="33" title="Layer 4, head 1"></i><i data-head="34" title="Layer 4, head 2"></i><i data-head="35" title="Layer 4, head 3"></i><i data-head="36" title="Layer 4, head 4"></i><i data-head="37" title="Layer 4, head 5"></i><i data-head="38" title="Layer 4, head 6"></i><i data-head="39" title="Layer 4, head 7"></i><span>5</span><i data-head="40" title="Layer 5, head 0"></i><i data-head="41" title="Layer 5, head 1"></i><i data-head="42" title="Layer 5, head 2"></i><i data-head="43" title="Layer 5, head 3"></i><i data-head="44" title="Layer 5, head 4"></i><i data-head="45" title="Layer 5, head 5"></i><i data-head="46" title="Layer 5, head 6"></i><i data-head="47" title="Layer 5, head 7"></i></div>
+            </div>
+          </div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure A11.</span> Two searches recovered the same formula. It selected different heads in the two held-out models. Numbers indicate rank.</figcaption></figure></div>
+<details class="methods"><summary>The lookup rules and how we identified them</summary>
+<p>We finetuned five models per Pythia-70M pretraining run. Each model retrieved a digit from the first, last, preceding, following or queried pair. Testing wraparound cases separately for the preceding and following pairs gave seven conditions.</p>
+<p>To identify each rule, a script fitted weights to 16 candidate positions in a list of eight pairs. Eight positions were fixed and eight relative to the query. Each program used up to five positions and one bias per digit.</p>
+<p>We first predicted the pretrained model’s scores for the ten digits, centered on each input. A second fit predicted the difference between the finetuned model’s scores and those predictions. We used 640 training lists per fit and selected the number of positions on 480 validation lists.</p>
+<p>The largest weight in the second fit identified the rule in all 45 models. On 384 new lists per condition, the rules matched 99.7% of model answers on average.</p>
+</details>
+<details class="methods"><summary>How we searched for a head selector</summary>
+<p>On the eight training runs, we measured how much each head swap shifted the model’s preference toward the donor’s digit, averaged over 32 pairs.</p>
+<p>A script tested 20 measurements and all pairwise sums, giving 210 formulas. It ranked each formula by the fraction of the three strongest heads’ combined positive effect captured by its choices, averaged across runs.</p>
+<p>For the previous-digit rule away from the ends of the list, eight of nine searches chose the formula in Figure A11. <code>output_shift</code> estimates how much the head favors the donor’s digit. <code>pair_change</code> measures changes in the values at the queried pair, weighted by the head’s original attention. We averaged over 32 pairs and normalized each set of head scores to unit length before adding them.</p>
+</details>
+<h3 id="redirect">Evaluating the head selector</h3>
+<p>We swapped the top three heads together. We also tried testing the top six or twelve individually and keeping the three with the largest measured effects.</p>
+<div class="preview"><figure class="preview-frame" id="fig-head-budget">
+    <div class="frame"><div class="fhead"><h4>Choosing three heads to redirect the answer</h4></div><div class="stage"><table class="hs-budget" aria-label="Head selection methods and redirection rates">
+      <thead><tr><th scope="col">Selection method</th><th scope="col">Heads tested per pair</th>
+        <th scope="col">Answers redirected (%)</th></tr></thead>
+      <tbody>
+<tr><th scope="row">Fixed head locations</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:10.94%"></i></div><b>10.94%</b></div></td></tr>
+<tr><th scope="row">Attention to the answer digit</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:53.12%"></i></div><b>53.12%</b></div></td></tr>
+<tr><th scope="row">Attention to the queried pair</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:26.00%"></i></div><b>26.00%</b></div></td></tr>
+<tr><th scope="row">Best attention formula on the other runs</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:67.29%"></i></div><b>67.29%</b></div></td></tr>
+<tr><th scope="row">Direct attribution</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:74.59%"></i></div><b>74.59%</b></div></td></tr>
+<tr><th scope="row">Direct attribution with rotated digits</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:75.64%"></i></div><b>75.64%</b></div></td></tr>
+<tr class="hs-choice"><th scope="row">Head selector</th><td>0</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:79.97%"></i></div><b>79.97%</b></div></td></tr>
+<tr><th scope="row">Attention formula, then test six</th><td>6</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:84.20%"></i></div><b>84.20%</b></div></td></tr>
+<tr><th scope="row">Direct attribution with rotated digits, then test six</th><td>6</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:86.72%"></i></div><b>86.72%</b></div></td></tr>
+<tr class="hs-choice"><th scope="row">Head selector, then test six</th><td>6</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:86.95%"></i></div><b>86.95%</b></div></td></tr>
+<tr class="hs-emphasis"><th scope="row">Head selector, then test twelve</th><td>12</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:87.84%"></i></div><b>87.84%</b></div></td></tr>
+<tr><th scope="row">Test all heads</th><td>48</td><td><div class="hs-bar"><div aria-hidden="true"><i style="width:87.84%"></i></div><b>87.84%</b></div></td></tr>
+</tbody>
+      <tfoot aria-hidden="true"><tr><td colspan="2"></td><td><div class="hs-scale">
+        <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+      </div></td></tr></tfoot></table></div></div>
+    <figcaption><span class="figure-label">Figure A12.</span> The selector redirected 80% of answers using only the new model’s activations. Reusing three fixed head locations redirected 11%.</figcaption></figure></div>
+<p>Testing twelve candidates recovered the same three heads as testing all 48 in 62 of 63 comparisons. In the remaining case, both sets gave identical answers on all 384 lists.</p>
+<details class="methods"><summary>How we measured redirection</summary>
+<p>We counted a redirection when the model gave the correct original digit before the swap and the correct donor digit afterward. We used all 384 new lists per condition and averaged over seven conditions, then over nine runs.</p>
+<p>We chose fixed locations by their average effect on the other eight runs. The selector used activations from 32 pairs in the new model.</p>
+</details>
+<p class="return-link"><a href="../#fnref18">Return to the article <span aria-hidden="true">·</span> Transferring programs</a></p>
+<h2 id="search-budget"><span>L.</span> Training data, program size and agreement</h2>
+<h3 id="training-examples">Training data for five-digit addition</h3>
+<p>How much does the agent benefit from additional examples of the model’s behavior? In a separate experiment on five-digit addition in Gemma 2B, we increased the number of training examples from 1,000 to 20,000. We evaluated both programs on the same 24,000 tests.</p>
+<p>On the 135 interventions that changed Gemma’s answer, agreement rose from <strong>26.7% to 42.2%</strong>.</p>
+<div class="table appendix-data" data-table="training"><table aria-label="Agreement for five-digit addition"><thead><tr>
+<th scope="col">Training problems</th>
+<th scope="col">Balanced agreement</th>
+<th scope="col">Agreement when the answer changed</th>
+</tr></thead><tbody>
+<tr><th scope="row">1,000</th><td>67.5%</td><td>26.7%</td></tr>
+<tr><th scope="row">20,000</th><td>72.7%</td><td>42.2%</td></tr>
+</tbody></table></div>
+<details class="methods"><summary>How we measured balanced agreement</summary>
+<p>We gave four groups equal weight. We split ordinary inputs by whether Gemma was correct and interventions by whether the answer changed.</p>
+</details>
+<h3 id="search-270m">How the evaluator selects a program</h3>
+<p>The evaluator rewards programs that reproduce the model’s behavior while using less space. Figure A13 shows how the lowest validation loss changed over 30 submissions on two-digit addition in Gemma 270M.</p>
+<p>For example, submissions 3 and 4 matched the same fraction of Gemma’s ordinary answers. The evaluator kept submission 3 because it was smaller and predicted more of Gemma’s answers after interventions.</p>
+<div class="preview"><figure class="preview-frame" id="fig-search">
+    <div class="frame"><div class="fhead"><h4>Validation loss for two-digit addition in Gemma 270M</h4></div><div class="stage"><div class="trend" role="img" aria-label="Best validation loss so far by submission, 1 to 30. Best loss from 0.1729 to 0.1167">
+        <div class="axis-y">Best validation loss so far</div>
+        <div class="plot"><div class="loss-grid"><div style="top:100.0%"><span>0.10</span></div><div style="top:75.00000000000001%"><span>0.12</span></div><div style="top:49.999999999999986%"><span>0.14</span></div><div style="top:24.999999999999993%"><span>0.16</span></div><div style="top:0.0%"><span>0.18</span></div></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="trace" aria-hidden="true"><polyline points="0.000,8.875 3.448,28.769 6.897,32.783 10.345,32.783 13.793,49.041 17.241,52.793 20.690,53.898 24.138,53.898 27.586,55.112 31.034,55.410 34.483,56.274 37.931,56.274 41.379,56.658 44.828,59.575 48.276,63.304 51.724,65.730 55.172,67.383 58.621,67.673 62.069,70.975 65.517,71.700 68.966,72.998 72.414,74.959 75.862,75.707 79.310,76.036 82.759,76.236 86.207,76.236 89.655,76.267 93.103,76.272 96.552,77.564 100.000,79.090" stroke="#294bb6"/></svg><i style="background:#294bb6;left:0.0%;top:8.875124999999999%"></i><i style="background:#294bb6;left:3.4482758620689653%;top:28.768500000000007%"></i><i style="background:#294bb6;left:6.896551724137931%;top:32.783375%"></i><i style="background:#294bb6;left:13.793103448275861%;top:49.04099999999999%"></i><i style="background:#294bb6;left:17.24137931034483%;top:52.792500000000004%"></i><i style="background:#294bb6;left:20.689655172413794%;top:53.898125000000014%"></i><i style="background:#294bb6;left:27.586206896551722%;top:55.112000000000016%"></i><i style="background:#294bb6;left:31.03448275862069%;top:55.409875000000014%"></i><i style="background:#294bb6;left:34.48275862068966%;top:56.274375%"></i><i style="background:#294bb6;left:41.37931034482759%;top:56.658125%"></i><i style="background:#294bb6;left:44.827586206896555%;top:59.57475000000001%"></i><i style="background:#294bb6;left:48.275862068965516%;top:63.304374999999986%"></i><i style="background:#294bb6;left:51.724137931034484%;top:65.72987499999999%"></i><i style="background:#294bb6;left:55.172413793103445%;top:67.38274999999999%"></i><i style="background:#294bb6;left:58.62068965517241%;top:67.673375%"></i><i style="background:#294bb6;left:62.06896551724138%;top:70.975375%"></i><i style="background:#294bb6;left:65.51724137931035%;top:71.700125%"></i><i style="background:#294bb6;left:68.96551724137932%;top:72.99787500000001%"></i><i style="background:#294bb6;left:72.41379310344827%;top:74.9585%"></i><i style="background:#294bb6;left:75.86206896551724%;top:75.70662499999999%"></i><i style="background:#294bb6;left:79.3103448275862%;top:76.03562500000001%"></i><i style="background:#294bb6;left:82.75862068965517%;top:76.23625%"></i><i style="background:#294bb6;left:89.65517241379311%;top:76.266625%"></i><i style="background:#294bb6;left:93.10344827586206%;top:76.27175000000001%"></i><i style="background:#294bb6;left:96.55172413793103%;top:77.56437500000001%"></i><i style="background:#294bb6;left:100.0%;top:79.08962500000001%"></i>
+        <div class="submissions"><span style="left:0.0%">1</span><span style="left:13.793103448275861%">5</span><span style="left:31.03448275862069%">10</span><span style="left:48.275862068965516%">15</span><span style="left:65.51724137931035%">20</span><span style="left:82.75862068965517%">25</span><span style="left:100.0%">30</span></div></div>
+        <div class="axis-x">Submission number</div>
+        <div class="curve-key"><span style="--ink-line:#294bb6">Best loss <b>0.1167</b></span></div></div></div></div>
+    <figcaption><span class="figure-label">Figure A13.</span> Dots mark each new best program across 30 submissions. The evaluator combines ordinary loss, intervention loss and a length penalty. Lower loss is better.</figcaption></figure></div>
+<h3 id="counting-size">A smaller program for counting</h3>
+<p>How much can we simplify a recovered program while preserving its predictions?</p>
+<p>We studied a model trained to count occurrences of a designated symbol up to the current position in a sequence. For example, if the symbol is <code>A</code>, the count at the end of <code>A B A A</code> is three. The task maps each count to an output token according to its remainder after division by five.</p>
+<p>A revised search reduced the program’s size from 442.1 KiB to 7.1 KiB, a <strong>62-fold reduction</strong>. Agreement after interventions fell by 1.07 percentage points, from 95.60% to 94.53%.</p>
+<div class="preview"><figure id="fig-size" data-key="size">
+        <div class="frame"><div class="fhead">
+        <h4>Program size and agreement after interventions</h4></div><div class="stage"></div>
+        <div class="fallback"><table>
+<thead>
+<tr>
+<th>Counting program</th>
+<th style="text-align: right;">Total size</th>
+<th style="text-align: right;">Intervention agreement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Earlier search</td>
+<td style="text-align: right;">442.063 KiB</td>
+<td style="text-align: right;">95.60%</td>
+</tr>
+<tr>
+<td>Revised search</td>
+<td style="text-align: right;">7.102 KiB</td>
+<td style="text-align: right;">94.53%</td>
+</tr>
+</tbody>
+</table></div></div>
+        <figcaption><span class="figure-label">Figure A14.</span> We tested both programs on the same 38,400 interventions. Size includes code, parameters and bindings.</figcaption></figure></div>
+<p class="return-link"><a href="../#fnref20">Return to the article <span aria-hidden="true">·</span> DecompileBench</a></p>
+<footer><a href="../">Article</a><a href="#top">Back to top</a></footer>
+</article></div>

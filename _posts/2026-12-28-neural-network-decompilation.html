@@ -1,0 +1,761 @@
+---
+layout: decompilation
+nav: posts
+section: article
+title: "Towards Scalable Neural Network Decompilation"
+author: Aashiq Muhamed, Virginia Smith, and Zico Kolter
+date: 2026-12-28 12:00:00 -0500
+description: "Can we automate the discovery of the algorithms that neural networks learn? We show how AI agents can recover programs that explain model behavior and use them to test mechanistic hypotheses and debug models."
+topic: Mechanistic interpretability
+reading_time: 18 min read
+permalink: /blog/neural-network-decompilation/
+---
+<header>
+<img class="network-mark" src="{{ '/assets/decompilation/network.webp' | relative_url }}" width="768" height="768" alt="" fetchpriority="high">
+<div class="masthead"><span class="read-time"><time datetime="{{ page.date | date: '%Y-%m-%d' }}">{{ page.date | date: '%B %-d, %Y' }}</time><span class="separator"> · </span>{{ page.reading_time }}</span></div>
+<h1>Towards Scalable <span style="white-space:nowrap">Neural Network</span> Decompilation</h1><div class="authors"><span>Aashiq Muhamed</span>, <span>Virginia Smith</span>, <span>and Zico Kolter</span></div></header>
+<div class="layout"><aside class="toc">
+<button id="menu" aria-controls="sections" aria-expanded="false">On this page</button>
+<nav id="sections" aria-label="On this page"><strong>On this page</strong><div class="group">
+    <div class="group-title"><a href="#vision"><span>I.</span>Scaling mechanistic interpretability</a></div>
+    </div><div class="group">
+    <div class="group-title"><a href="#task"><span>II.</span>Searching for a program</a><button type="button" class="toggle" aria-label="Subsections of Searching for a program" aria-expanded="false" aria-controls="toc-task"></button></div>
+    <div class="children" id="toc-task" hidden><a class="sub" href="#one-program-for-a-family-of-inputs">Predicting the model’s behavior</a><a class="sub" href="#what-makes-the-explanation-mechanistic">Predicting the effects of interventions</a><a class="sub" href="#autoresearch">Searching for an explanation</a></div></div><div class="group">
+    <div class="group-title"><a href="#discovery"><span>III.</span>What agents discover</a><button type="button" class="toggle" aria-label="Subsections of What agents discover" aria-expanded="false" aria-controls="toc-discovery"></button></div>
+    <div class="children" id="toc-discovery" hidden><a class="sub" href="#recovering-a-hidden-computation">Recovering programs for small transformers</a><a class="sub" href="#a-program-for-gemmas-six-digit-addition">Six-digit addition in Gemma 2B</a></div></div><div class="group">
+    <div class="group-title"><a href="#applications"><span>IV.</span>What recovered programs enable</a><button type="button" class="toggle" aria-label="Subsections of What recovered programs enable" aria-expanded="false" aria-controls="toc-applications"></button></div>
+    <div class="children" id="toc-applications" hidden><a class="sub" href="#repair-a-model-by-experimenting-on-the-program">Debugging a model</a><a class="sub" href="#predict-how-an-edit-changes-the-rule-a-model-follows">Controlling competing computations</a><a class="sub" href="#compare-mechanisms-across-independently-trained-models">Transferring programs across models</a></div></div><div class="group">
+    <div class="group-title"><a href="#benchmark"><span>V.</span>A benchmark for automated mechanistic interpretability</a><button type="button" class="toggle" aria-label="Subsections of A benchmark for automated mechanistic interpretability" aria-expanded="false" aria-controls="toc-benchmark"></button></div>
+    <div class="children" id="toc-benchmark" hidden><a class="sub" href="#discussion-and-open-questions">Discussion and open questions</a></div></div><div class="group"><a href="#references">References</a></div><div class="group"><a href="#citation">Citation</a></div>
+<button id="all">Expand all details</button></nav></aside>
+<article><p class="lead">Can we automate the discovery of the algorithms that neural networks learn?</p>
+<h2 id="vision"><span>I.</span> Scaling mechanistic interpretability</h2>
+<p>One of the remarkable things about machine learning is that we can build systems that solve problems without knowing exactly how they solve them. By training a language model to predict the next token, we can teach it to translate between languages, write computer programs and reason about mathematics. Somewhere in the billions of parameters of the trained model are the algorithms it has learned to perform these tasks.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 1" id="fn1" tabindex="-1"><a href="#fnref1" aria-label="Return to reference 1" role="doc-backlink">1</a> See Wang et al. on <a href="#ref-ioi">indirect object identification</a>. An attention head can read information from earlier positions.</aside><p><strong>Mechanistic interpretability</strong> aims to recover these algorithms and understand how the model’s components implement them. In 2022, researchers studied a seemingly simple task called indirect object identification. Given a sentence such as “When Alex and Sam met, Alex gave a book to ___”, how does GPT-2 Small determine which name comes next? Their explanation involved 26 attention heads working together.<a href="#fn1" class="footnote-ref" aria-label="Note 1" id="fnref1" role="doc-noteref"><sup>1</sup></a></p></div>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 2" id="fn2" tabindex="-1"><a href="#fnref2" aria-label="Return to reference 2" role="doc-backlink">2</a> McGrath and Papillon describe a related vision for AI-assisted research in <a href="#ref-accelerating-interpretability">Accelerating Interpretability</a>.</aside><p>How can we investigate thousands of behaviors in this much detail? AI agents could propose hypotheses and run experiments in parallel. For their discoveries to build on one another, each investigation needs to leave behind an explanation that others can test, refine and reuse.<a href="#fn2" class="footnote-ref" aria-label="Note 2" id="fnref2" role="doc-noteref"><sup>2</sup></a></p></div>
+<p>We propose treating each investigation as a problem of <strong>neural network decompilation</strong>. We ask an agent to reconstruct the computation behind one behavior as a <strong>program</strong>. We can then evaluate the agent’s explanation by running the program and the model independently on new inputs and comparing their answers.</p>
+<p>A program also lays out the steps that produce an answer. This lets us <strong>experiment on the explanation itself</strong>. If the agent links a step to a component in the model, we can change that step in the program and predict the effect of changing the component.</p>
+<p><strong>We believe neural network decompilation could provide a foundation for scaling mechanistic interpretability.</strong> In this post, we take a first step toward this goal by investigating what computations AI agents can recover, how faithfully their programs capture model behavior and what these programs enable us to do.</p>
+<div id="readers-guide" class="reading-guide" role="region" aria-label="Applications of recovered programs">
+<ul>
+<li><a href="#repair-a-model-by-experimenting-on-the-program"><strong>Debugging AI models.</strong></a> We use a program to find, understand and correct mistakes made by a language model.</li>
+<li><a href="#predict-how-an-edit-changes-the-rule-a-model-follows"><strong>Simulating model edits.</strong></a> We experiment on a program to predict how an edit will affect the model.</li>
+<li><a href="#compare-mechanisms-across-independently-trained-models"><strong>Transferring programs across models.</strong></a> A program that helps us understand how one model performs a task can also help us investigate how other models solve it.</li>
+</ul>
+</div>
+<p>To help others build on these experiments, we also release <a href="#benchmark"><strong>DecompileBench</strong></a>, a benchmark for measuring progress in automated mechanistic interpretability.</p>
+<h2 id="task"><span>II.</span> Searching for a program</h2>
+<p>To automate mechanistic interpretability, we need a way to evaluate an agent’s explanations. An agent should be able to propose an explanation, test it against the model and use the results to improve it.</p>
+<p>Writing an explanation as a program gives us a natural way to do this. We can run the program and score its predictions.</p>
+<h3 id="one-program-for-a-family-of-inputs">Predicting the model’s behavior</h3>
+<p>We begin by specifying a behavior we want to understand. For example, we might study how a language model completes a sentence, retrieves a fact or performs an arithmetic operation.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 3" id="fn3" tabindex="-1"><a href="#fnref3" aria-label="Return to reference 3" role="doc-backlink">3</a> Related work on program recovery examines <a href="#ref-mips">algorithmic tasks in recurrent models</a> and <a href="#ref-attention-synthesis">individual attention heads</a>.</aside><p>Our first objective is to find a program that reproduces this behavior across a range of inputs. We can evaluate such a program by running it and the model on the same inputs and comparing their answers.<a href="#fn3" class="footnote-ref" aria-label="Note 3" id="fnref3" role="doc-noteref"><sup>3</sup></a></p></div>
+<p>More formally, given a model <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>M</mi><annotation encoding="application/x-tex">M</annotation></semantics></math> and a distribution of inputs <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>D</mi><annotation encoding="application/x-tex">D</annotation></semantics></math>, we search for a compact program <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>P</mi><mi>θ</mi></msub><annotation encoding="application/x-tex">P_\theta</annotation></semantics></math> that maximizes</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><munder><mi mathvariant="normal">Pr</mi><mrow><mi>x</mi><mo>∼</mo><mi>D</mi></mrow></munder><mo minsize="120%" maxsize="120%" stretchy="true" form="prefix">[</mo><msub><mi>P</mi><mi>θ</mi></msub><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo>=</mo><mi>M</mi><mo stretchy="false" form="prefix">(</mo><mi>x</mi><mo stretchy="false" form="postfix">)</mo><mo minsize="120%" maxsize="120%" stretchy="true" form="postfix">]</mo><mi>.</mi></mrow><annotation encoding="application/x-tex">
+\Pr_{x\sim D}\big[P_\theta(x)=M(x)\big].
+</annotation></semantics></math></p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 4" id="fn4" tabindex="-1"><a href="#fnref4" aria-label="Return to reference 4" role="doc-backlink">4</a> Maximizing agreement with the model need not maximize task accuracy. See <a href="appendix/#previous-token">Appendix A</a> for an example.</aside><p>We call this quantity <strong>agreement</strong>. It measures how faithfully the program reproduces the model’s behavior, regardless of whether the model’s answers are correct.<a href="#fn4" class="footnote-ref" aria-label="Note 4" id="fnref4" role="doc-noteref"><sup>4</sup></a></p></div>
+<h3 id="what-makes-the-explanation-mechanistic">Predicting the effects of interventions</h3>
+<p>Ultimately, we want to understand how the model arrives at its answers. This gives us a second objective. Can the program predict how the model’s answer will change if we alter an intermediate step in its computation?</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 5" id="fn5" tabindex="-1"><a href="#fnref5" aria-label="Return to reference 5" role="doc-backlink">5</a> This draws on <a href="#ref-causal-abstraction">causal abstraction</a>. The agent proposes both the computation and its bindings.</aside><p>We call a deliberate change to an intermediate value an <strong>intervention</strong>. To simulate an intervention in code, the agent has to decide which variable in the program plays the same role as the output of a particular model component. We call this proposed link a <strong>binding</strong>.<a href="#fn5" class="footnote-ref" aria-label="Note 5" id="fnref5" role="doc-noteref"><sup>5</sup></a></p></div>
+<p>To test a binding, we change the output of a model component and make the corresponding change to the variable in the program. We then check whether the program correctly predicts the effect of the intervention.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 6" id="fn6" tabindex="-1"><a href="#fnref6" aria-label="Return to reference 6" role="doc-backlink">6</a> This intervention is called <a href="#ref-activation-patching">activation patching</a>. The original input stays fixed throughout the swap.</aside><p>Where do the replacement values come from? We first run the model and the program on a second input, called the <strong>donor</strong>. We record the component’s output in the model and the variable’s value in the program. We then run both on the original input, substituting the values we recorded. The question stays the same, but the answer may change.<a href="#fn6" class="footnote-ref" aria-label="Note 6" id="fnref6" role="doc-noteref"><sup>6</sup></a></p></div>
+<div class="preview"><figure id="binding-test" aria-labelledby="binding-test-title">
+  <div class="frame">
+    <div class="fhead"><h4 id="binding-test-title">Predicting the effect of an intervention using a binding</h4></div>
+    <div class="bt-body">
+      <p class="bt-task">We ask Gemma 270M, a language model, to add pairs of two-digit numbers. An agent writes a program to predict Gemma’s answers. Here we trace its prediction for <strong>52 + 41</strong>.</p>
+      <p class="bt-definition">The agent proposes a <strong>binding</strong> between the output of attention head 1 in layer 12 (H1) and the variable <code>leading_12</code> in the program.</p>
+      <div class="bt-diagram">
+        <div class="bt-model">
+          <strong>Gemma<span> 270M</span></strong>
+          <div class="bt-stack">
+            <div class="bt-layers">Earlier layers</div>
+            <div class="bt-block">
+              <div class="bt-layer"><b class="bt-layer-num">Layer 12</b><span> · Attention heads</span></div>
+              <svg class="bt-branches" aria-hidden="true" viewBox="0 0 80 12" preserveAspectRatio="none">
+                <path d="M40 0V5M10 12V8Q10 5 13 5H67Q70 5 70 8V12M30 5V12M50 5V12"/>
+              </svg>
+              <div class="bt-heads">
+                <span>H0</span><span class="bt-active">H1</span><span>H2</span><span>H3</span>
+              </div>
+              <svg class="bt-branches bt-merge" aria-hidden="true" viewBox="0 0 80 38" preserveAspectRatio="none">
+                <path d="M10 0V23Q10 26 13 26H67Q70 26 70 23V0M30 0V26M50 0V26M40 26V38"/>
+                <path class="bt-selected" d="M30 0V17"/>
+              </svg>
+              <div class="bt-layers">Feed-forward<span> layer</span></div>
+            </div>
+            <div class="bt-layers">Later layers</div>
+          </div>
+          <div class="bt-detail">Output of head&nbsp;1 in layer&nbsp;12</div>
+        </div>
+        <div class="bt-bridge" aria-hidden="true"><span>Binding</span></div>
+        <div class="bt-program">
+          <strong><span>Agent’s program (pseudocode)</span><span class="bt-small">Pseudocode</span></strong>
+          <div class="bt-source">
+            <code><span class="bt-comment"># For 52 + 41</span>
+<span class="bt-long">answer = 52 + 41    <i># 93</i></span>
+<span class="bt-small">answer = 93</span>
+<span class="bt-long">units = answer % 10 <i># 3</i></span>
+<span class="bt-small">units = 3</span>
+<span class="bt-comment"># First digit<i class="bt-long"> of 52</i></span>
+<span class="bt-comment bt-small"># of 52</span>
+<span class="bt-mark"><b>leading_12</b> = 5</span>
+<span>d = leading_12</span>
+<span class="bt-condition">if d &gt; 1 and <em>d not in (5, 4):</em></span>
+<span class="bt-result">answer = <em>10 * d + units</em></span></code>
+          </div>
+          <div class="bt-detail">First digit of the left number</div>
+        </div>
+      </div>
+      <div class="bt-map"><span>Binding</span><code>bindings[<b class="bt-model">"L12H1"</b>] = <b class="bt-program">"leading_12"</b></code></div>
+      <div class="bt-comparison">
+        <div class="bt-input">Question before and after the intervention <b>52 + 41</b></div>
+        <p class="bt-note">We use <b>85 + 50</b> as the <strong>donor</strong> input. In Gemma, we replace H1’s output at each position with the vector H1 produced at the same position on the donor input. In the program, we change <code>leading_12</code> from 5 to 8, the first digit of 85.</p>
+        <table aria-label="Effect of the intervention on the answer to 52 plus 41">
+          <thead><tr><td></td><th scope="col" class="bt-model">Gemma</th><th scope="col" class="bt-program">Agent’s program</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Original answer</th><td>93</td><td>93</td></tr>
+            <tr class="bt-edits">
+              <th scope="row">What we replace</th>
+              <td class="bt-model">
+                <div class="bt-what">H1’s output vectors</div>
+                <div class="bt-swap" role="img" aria-label="At each prompt position, replace H1’s output vector for 52 plus 41 with its vector for 85 plus 50">
+                  <span class="bt-vector"></span><span aria-hidden="true">→</span><span class="bt-vector bt-donor"></span>
+                </div>
+              </td>
+              <td class="bt-program">
+                <code class="bt-what">leading_12</code>
+                <div class="bt-swap"><b class="bt-original">5</b><span>→</span><b class="bt-donor">8</b></div>
+              </td>
+            </tr>
+            <tr class="bt-outcome"><th scope="row">Answer after intervention</th><td class="bt-model">83</td><td class="bt-program">83</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <figcaption><span class="figure-label">Figure 1.</span> <strong>Predicting the effect of an intervention.</strong> The program combines the 8 from 85 with the 3 from 93 to predict 83. When we replace H1’s output, Gemma also answers 83 for 52 + 41. <span class="bt-links"><a href="appendix/#two-digit">Appendix B</a> explores another program for two-digit addition. <a href="appendix/#components-270m">Appendix C</a> compares programs for individual components.</span></figcaption>
+</figure>
+</div>
+<h3 id="autoresearch">Searching for an explanation</h3>
+<p>How should an agent search for a program that explains a model’s behavior? We describe four design choices and how we approach each one in our experiments.</p>
+<p><strong>What makes a good explanation?</strong> We want a compact program that predicts the model’s answers both on ordinary inputs and after interventions. How much weight should we give each objective?</p>
+<p>The <strong>ordinary loss</strong> measures how often the program disagrees with the model before any intervention. The <strong>intervention loss</strong> measures how often they disagree after corresponding interventions. In the two-digit addition experiment above, we give these losses equal weight. We add a <strong>length penalty</strong> proportional to the space needed to store the code, parameters and bindings.</p>
+<p><strong>What resources should the agent have?</strong> Before the search, we define a research budget by limiting the number of programs the agent can submit. We also decide how much access to the model to provide. In Figure 1, the agent can choose training inputs, inspect Gemma’s activations and intervene on its components. We can also give agents access to the model’s weights.</p>
+<p><strong>How should we structure the search?</strong> The agent runs experiments and submits a program. An independent evaluator scores it on a <strong>validation set</strong> and reports the two losses and the length penalty. The agent uses this feedback to decide what to try next. It can revise the computation or the bindings to match more of the model’s answers. It can also make the program smaller without changing its predictions.</p>
+<div class="preview"><figure id="research-loop" class="frame" aria-labelledby="loop-title">
+  <div class="fhead"><h4 id="loop-title">The autoresearch loop</h4></div>
+  <div class="loop-search">
+    <div class="loop-stages">
+      <div class="loop-step">
+        <svg viewBox="0 0 120 80" aria-hidden="true" fill="none" stroke-width="1.7">
+          <path stroke="#b6c6df" d="M13 22 57 10 106 40 57 70 13 58 57 10M13 22 57 70M13 58 57 40"/>
+          <path stroke="currentColor" stroke-width="2.8" d="M13 22 57 40 106 40"/>
+          <g fill="#f4f7fe" stroke="#7791b8">
+            <circle cx="13" cy="58" r="6"/><circle cx="57" cy="10" r="6"/><circle cx="57" cy="70" r="6"/>
+          </g>
+          <g fill="currentColor" stroke="#fff">
+            <circle cx="13" cy="22" r="7"/><circle cx="106" cy="40" r="7"/>
+            <circle cx="57" cy="40" r="13" fill="#e9edff" stroke="currentColor" stroke-dasharray="3 2"/>
+            <circle cx="57" cy="40" r="7"/>
+          </g>
+        </svg>
+        <div><b>Run experiments</b>The agent probes the model on training inputs.</div>
+      </div>
+      <i class="loop-next" aria-hidden="true"></i>
+      <div class="loop-step">
+        <svg viewBox="0 0 120 80" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="14" y="4" width="92" height="72" rx="6" fill="#f5f7ff"/>
+          <path d="M14 19H106" stroke="#9aaee0"/>
+          <path stroke-width="3.8" stroke-linecap="round" d="M23 12h.2 M30 12h.2 M37 12h.2"/>
+          <g stroke-width="4.4" stroke-linecap="round">
+            <path d="M25 29H40 M35 51H48 M35 62H58"/>
+            <path d="M48 29H81 M35 40H55 M56 51H85 M66 62H78" stroke="#92a8d5"/>
+            <path d="M63 40H94" stroke="#087260"/>
+          </g>
+        </svg>
+        <div><b>Submit a program</b>The agent writes code, fits parameters and proposes bindings.</div>
+      </div>
+      <i class="loop-next" aria-hidden="true"></i>
+      <div class="loop-step">
+        <svg viewBox="0 0 120 80" aria-hidden="true" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <g stroke="#a0b5dd" stroke-dasharray="2 4">
+            <path d="M18 21V39 M46 21V39 M74 21V39 M102 21V39"/>
+          </g>
+          <g fill="#e5ecff" stroke="currentColor">
+            <circle cx="18" cy="14" r="7"/><circle cx="18" cy="44" r="7"/>
+            <rect x="39" y="7" width="14" height="14" rx="2"/><rect x="39" y="37" width="14" height="14" rx="2"/>
+            <path d="M74 5l9 9-9 9-9-9Z M102 5l9 9-9 9-9-9Z M102 35l9 9-9 9-9-9Z"/>
+          </g>
+          <circle cx="74" cy="44" r="7" fill="#ffede5" stroke="#b13920"/>
+          <path stroke="#00705d" stroke-width="2.8" d="M12 67l4 4 8-9 M40 67l4 4 8-9 M96 67l4 4 8-9"/>
+          <path stroke="#b13920" stroke-width="2.8" d="M69 62l10 10m0-10-10 10"/>
+        </svg>
+        <div><b>Validate</b>The evaluator combines the two validation losses with the length penalty.</div>
+      </div>
+    </div>
+    <div class="loop-return"><span>Validation feedback</span></div>
+  </div>
+  <div class="loop-freeze"><span>Freeze the selected program</span></div>
+  <div class="loop-test">
+    <svg aria-hidden="true" viewBox="0 0 36 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round">
+      <rect x="4" y="15" width="28" height="22" rx="4"/>
+      <path d="M10 15V10a8 8 0 1 1 16 0v5M12 26l4 4 8-9"/>
+    </svg>
+    <div><b>Held-out test</b>The evaluator compares the frozen program’s predictions with the model’s answers on new inputs before and after interventions.</div>
+  </div>
+  <figcaption><span class="figure-label">Figure 2.</span> The agent uses validation scores to guide its next experiment. We evaluate the selected program on a separate test set after the search ends.</figcaption>
+</figure>
+</div>
+<p><strong>How should we evaluate a recovered program?</strong> Once the search ends, we freeze the selected program and evaluate its predictions on a <strong>held-out test set</strong>. We also ask whether it can help us solve a new problem. For example, can a program written to predict a model’s answers help us correct its mistakes?</p>
+<h2 id="discovery"><span>III.</span> What agents discover</h2>
+<p>We now look at examples of programs that agents discover. We begin with two small transformers on synthetic tasks, then turn to addition in Gemma and Python code execution in Qwen.</p>
+<h3 id="recovering-a-hidden-computation">Recovering programs for small transformers</h3>
+<p>Our first experiment tests whether an agent can recover a known algorithm from a transformer. We generated a short program for a synthetic task and used <a href="#ref-tracr" id="cite-tracr">Tracr</a> to compile it into a two-layer transformer.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 7" id="fn7" tabindex="-1"><a href="#fnref7" aria-label="Return to reference 7" role="doc-backlink">7</a> For sequences of one or two letters, the original program applies the mapping to the first letter.</aside><p>The original program takes a sequence of letters and returns one letter. It first replaces each letter using the mapping below, which we chose at random. It then returns the third letter from the end of the new sequence.<a href="#fn7" class="footnote-ref" aria-label="Note 7" id="fnref7" role="doc-noteref"><sup>7</sup></a></p></div>
+<div class="letter-map">
+<p><code>A → C</code> <code>B → A</code> <code>C → B</code> <code>D → E</code> <code>E → D</code></p>
+</div>
+<p>For example, <code>A B C D</code> becomes <code>C A B E</code>. The third letter from the end is <code>A</code>, so the program returns <code>A</code>.</p>
+<p>We withheld the original program and gave the agent access to the model’s answers and activations on <strong>just eight training examples</strong>. In <strong>17 lines of code</strong>, the agent recovers all five mappings, the rule for selecting a position and the original order of operations.</p>
+<p>The agent’s bindings show how the transformer divides these two steps between its layers. Consider the same input, <code>A B C D</code>.</p>
+<ol type="1">
+<li><strong>Map the letters.</strong> The first feed-forward layer computes the mapped sequence <code>C A B E</code> and the position to read, <code>2</code>. The agent binds the layer’s output to <code>m0</code>, which stores this information in the program.</li>
+<li><strong>Select the answer.</strong> An attention head in the second layer reads position <code>2</code> of <code>C A B E</code>, giving <code>A</code>. The agent binds the head’s output to <code>h1</code> in the program.</li>
+</ol>
+<div class="preview"><figure id="fig-tracr"><div class="sourceCode" id="cb2"><pre class="sourceCode python"><code class="sourceCode python"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">def</span> mechanism(tokens):</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    position <span class="op">=</span> positions(tokens)</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    unit <span class="op">=</span> constant(tokens, [<span class="dv">1</span>])</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    state <span class="op">=</span> one_hot(tokens, vocab_size)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    h0 <span class="op">=</span> constant(tokens, [<span class="dv">0</span>])</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    requested_position <span class="op">=</span> where(position <span class="op">&gt;</span> <span class="dv">0</span>, relu(position <span class="op">-</span> <span class="dv">3</span>) <span class="op">+</span> <span class="dv">1</span>, <span class="dv">0</span>) <span class="op">+</span> h0</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>    mapped_values <span class="op">=</span> linear(state, token_map)</span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>    m0 <span class="op">=</span> concat(requested_position, mapped_values)</span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>    query_positions <span class="op">=</span> pair_dot(channels(m0, [<span class="dv">0</span>]), unit)</span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>    key_positions <span class="op">=</span> pair_dot(unit, position)</span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>    match <span class="op">=</span> (query_positions <span class="op">==</span> key_positions) <span class="op">*</span> (key_positions <span class="op">&gt;</span> <span class="dv">0</span>)</span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>    attention_scores <span class="op">=</span> attention_gain <span class="op">*</span> (match <span class="op">+</span> <span class="fl">0.5</span> <span class="op">*</span> (key_positions <span class="op">==</span> <span class="dv">0</span>))</span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    all_positions <span class="op">=</span> pair_dot(unit, unit) <span class="op">&gt;</span> <span class="dv">0</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a>    h1 <span class="op">=</span> route_softmax(channels(m0, [<span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">3</span>, <span class="dv">4</span>, <span class="dv">5</span>, <span class="dv">6</span>, <span class="dv">7</span>]), attention_scores, all_positions)</span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a>    m1 <span class="op">=</span> constant(tokens, [<span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>, <span class="dv">0</span>])</span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a>    scores <span class="op">=</span> last(h1 <span class="op">+</span> m1)</span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> scores</span></code></pre></div>
+<figcaption id="tracr-caption"><span class="figure-label">Figure 3.</span> <strong>How the recovered program describes the transformer.</strong> Select a line of code to see what it computes and which part of the model it describes. Follow the mapped letters from line 8 (<code>m0</code>) to line 14 (<code>h1</code>), where the attention head selects the answer.</figcaption></figure></div>
+<p>On the held-out test set, the program matches the model’s answer on every ordinary input and after every intervention we tested.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 8" id="fn8" tabindex="-1"><a href="#fnref8" aria-label="Return to reference 8" role="doc-backlink">8</a> The four letters illustrate the rule. For background on <a href="#ref-induction">induction heads</a>, see Olsson et al.</aside><p><a id="distinguishing-explanations-that-agree-on-every-ordinary-answer"></a>Our second case study examines <strong>induction</strong>. We trained a small transformer on synthetic input–output pairs generated by an induction rule. For example, given <code>A B C A</code>, the rule predicts <code>B</code> because <code>B</code> follows the first occurrence of <code>A</code>.<a href="#fn8" class="footnote-ref" aria-label="Note 8" id="fnref8" role="doc-noteref"><sup>8</sup></a></p></div>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 9" id="fn9" tabindex="-1"><a href="#fnref9" aria-label="Return to reference 9" role="doc-backlink">9</a> See <a href="appendix/#tracr-evaluation">Appendix D</a> for the <a href="#ref-tracr">Tracr</a> results and <a href="appendix/#induction-comparison">Appendix E</a> for the induction program and its results.</aside><p>The agent’s program predicts the model’s answer on <strong>100% of ordinary test inputs</strong>. When an intervention on an attention head changes the model’s answer, the program predicts the new answer <strong>94.7% of the time</strong>.<a href="#fn9" class="footnote-ref" aria-label="Note 9" id="fnref9" role="doc-noteref"><sup>9</sup></a></p></div>
+<p>These experiments establish a proof of concept in controlled settings. Can agents recover similarly faithful programs for individual behaviors in much larger, general-purpose language models? We investigate two such behaviors, six-digit addition in Gemma and Python code execution in Qwen.</p>
+<h3 id="a-program-for-gemmas-six-digit-addition">A program for six-digit addition in Gemma 2B</h3>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 10" id="fn10" tabindex="-1"><a href="#fnref10" aria-label="Return to reference 10" role="doc-backlink">10</a> A program could store all 8,100 answers for two-digit addition. We chose six digits to test generalization across 810 billion ordered pairs.</aside><p>For this experiment, we used the instruction-tuned 2B version of Gemma 2, which we refer to as Gemma 2B throughout. We asked Claude Opus 5.5 to search for a program that predicts Gemma’s answers to six-digit addition problems, both before and after interventions.<a href="#fn10" class="footnote-ref" aria-label="Note 10" id="fnref10" role="doc-noteref"><sup>10</sup></a></p></div>
+<p>The agent could inspect Gemma’s weights and its answers to about 5,000 training problems. We evaluated each submission on 1,000 ordinary validation inputs and 2,000 interventions. The score also included the length penalty.</p>
+<p>By submission 10, the program matched Gemma on <strong>87.6% of ordinary validation inputs</strong> and <strong>86.65% of all intervention tests</strong>.</p>
+<p>Over the next eight submissions, the agent reduced the program’s size from 94.0 to 68.5 KiB while maintaining both levels of agreement.</p>
+<div class="preview"><figure class="preview-frame" id="search-2b">
+    <div class="frame"><div class="fhead"><h4>Program search for six-digit addition in Gemma 2B</h4></div><div class="stage"><div class="trends"><div class="trend" role="img" aria-label="Disagreement with Gemma (%) by submission, 2 to 30. Ordinary inputs from 17.5% to 12.4%. Interventions from 18.25% to 13.25%">
+        <div class="axis-y">Disagreement with Gemma (%)</div>
+        <div class="plot"><div class="loss-grid"><div style="top:100.0%"><span>10</span></div><div style="top:80.0%"><span>12</span></div><div style="top:60.0%"><span>14</span></div><div style="top:40.0%"><span>16</span></div><div style="top:20.0%"><span>18</span></div><div style="top:0.0%"><span>20</span></div></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="trace" aria-hidden="true"><polyline points="0.000,25.000 3.571,38.000 7.143,38.000 10.714,60.000 14.286,64.000 17.857,70.000 21.429,72.000 25.000,72.000 28.571,76.000 32.143,76.000 35.714,76.000 39.286,76.000 42.857,76.000 46.429,76.000 50.000,76.000 53.571,76.000 57.143,76.000 60.714,76.000 64.286,76.000 67.857,76.000 71.429,76.000 75.000,76.000 78.571,76.000 82.143,76.000 85.714,76.000 89.286,76.000 92.857,76.000 96.429,76.000 100.000,76.000" stroke="#294bb6"/></svg><i style="background:#294bb6;left:0.0%;top:25.0%"></i><i style="background:#294bb6;left:3.5714285714285716%;top:38.00000000000001%"></i><i style="background:#294bb6;left:7.142857142857143%;top:38.00000000000001%"></i><i style="background:#294bb6;left:10.714285714285714%;top:59.99999999999998%"></i><i style="background:#294bb6;left:14.285714285714286%;top:63.999999999999986%"></i><i style="background:#294bb6;left:17.857142857142858%;top:70.0%"></i><i style="background:#294bb6;left:21.428571428571427%;top:71.99999999999999%"></i><i style="background:#294bb6;left:28.571428571428573%;top:76.0%"></i><i style="background:#294bb6;left:35.714285714285715%;top:76.0%"></i><i style="background:#294bb6;left:39.285714285714285%;top:76.0%"></i><i style="background:#294bb6;left:42.857142857142854%;top:76.0%"></i><i style="background:#294bb6;left:57.142857142857146%;top:76.0%"></i><i style="background:#294bb6;left:60.714285714285715%;top:76.0%"></i><i style="background:#294bb6;left:71.42857142857143%;top:76.0%"></i><i style="background:#294bb6;left:75.0%;top:76.0%"></i><i style="background:#294bb6;left:82.14285714285714%;top:76.0%"></i><i style="background:#294bb6;left:85.71428571428571%;top:76.0%"></i><i style="background:#294bb6;left:89.28571428571429%;top:76.0%"></i><i style="background:#294bb6;left:92.85714285714286%;top:76.0%"></i><i style="background:#294bb6;left:100.0%;top:76.0%"></i><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="trace" aria-hidden="true"><polyline points="0.000,17.500 3.571,28.000 7.143,28.500 10.714,50.500 14.286,53.500 17.857,61.000 21.429,66.000 25.000,66.000 28.571,66.500 32.143,66.500 35.714,66.500 39.286,66.500 42.857,66.500 46.429,66.500 50.000,66.500 53.571,66.500 57.143,66.500 60.714,67.000 64.286,67.000 67.857,67.000 71.429,67.000 75.000,67.000 78.571,67.000 82.143,67.000 85.714,67.000 89.286,67.500 92.857,67.500 96.429,67.500 100.000,67.500" stroke="#ae4b1c"/></svg><i style="background:#ae4b1c;left:0.0%;top:17.5%"></i><i style="background:#ae4b1c;left:3.5714285714285716%;top:28.000000000000007%"></i><i style="background:#ae4b1c;left:7.142857142857143%;top:28.50000000000001%"></i><i style="background:#ae4b1c;left:10.714285714285714%;top:50.50000000000001%"></i><i style="background:#ae4b1c;left:14.285714285714286%;top:53.500000000000014%"></i><i style="background:#ae4b1c;left:17.857142857142858%;top:60.99999999999998%"></i><i style="background:#ae4b1c;left:21.428571428571427%;top:66.0%"></i><i style="background:#ae4b1c;left:28.571428571428573%;top:66.49999999999999%"></i><i style="background:#ae4b1c;left:35.714285714285715%;top:66.49999999999999%"></i><i style="background:#ae4b1c;left:39.285714285714285%;top:66.49999999999999%"></i><i style="background:#ae4b1c;left:42.857142857142854%;top:66.49999999999999%"></i><i style="background:#ae4b1c;left:57.142857142857146%;top:66.49999999999999%"></i><i style="background:#ae4b1c;left:60.714285714285715%;top:66.99999999999999%"></i><i style="background:#ae4b1c;left:71.42857142857143%;top:66.99999999999999%"></i><i style="background:#ae4b1c;left:75.0%;top:66.99999999999999%"></i><i style="background:#ae4b1c;left:82.14285714285714%;top:66.99999999999999%"></i><i style="background:#ae4b1c;left:85.71428571428571%;top:66.99999999999999%"></i><i style="background:#ae4b1c;left:89.28571428571429%;top:67.5%"></i><i style="background:#ae4b1c;left:92.85714285714286%;top:67.5%"></i><i style="background:#ae4b1c;left:100.0%;top:67.5%"></i>
+        <div class="submissions"><span style="left:0.0%">2</span><span style="left:10.714285714285714%">5</span><span style="left:28.571428571428573%">10</span><span style="left:46.42857142857143%">15</span><span style="left:64.28571428571429%">20</span><span style="left:82.14285714285714%">25</span><span style="left:100.0%">30</span></div></div>
+        <div class="axis-x">Submission number</div>
+        <div class="curve-key"><span style="--ink-line:#294bb6">Ordinary inputs <b>12.4%</b></span><span style="--ink-line:#ae4b1c">Interventions <b>13.25%</b></span></div></div><div class="trend" role="img" aria-label="Program size (KiB) by submission, 2 to 30. Program size from 49.3 KiB to 65.2 KiB">
+        <div class="axis-y">Program size (KiB)</div>
+        <div class="plot"><div class="loss-grid"><div style="top:100.0%"><span>40</span></div><div style="top:75.0%"><span>60</span></div><div style="top:50.0%"><span>80</span></div><div style="top:25.0%"><span>100</span></div><div style="top:0.0%"><span>120</span></div></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" class="trace" aria-hidden="true"><polyline points="0.000,88.408 3.571,63.424 7.143,62.710 10.714,35.031 14.286,25.179 17.857,25.176 21.429,42.363 25.000,42.363 28.571,32.444 32.143,32.444 35.714,34.957 39.286,43.750 42.857,63.467 46.429,63.467 50.000,63.467 53.571,63.467 57.143,64.325 60.714,64.198 64.286,64.198 67.857,64.198 71.429,65.560 75.000,66.641 78.571,66.641 82.143,67.338 85.714,67.814 89.286,68.164 92.857,68.435 96.429,68.435 100.000,68.466" stroke="#00705d"/></svg><i style="background:#00705d;left:0.0%;top:88.408203125%"></i><i style="background:#00705d;left:3.5714285714285716%;top:63.424072265625%"></i><i style="background:#00705d;left:7.142857142857143%;top:62.7099609375%"></i><i style="background:#00705d;left:10.714285714285714%;top:35.030517578125%"></i><i style="background:#00705d;left:14.285714285714286%;top:25.179443359375%"></i><i style="background:#00705d;left:17.857142857142858%;top:25.17578125%"></i><i style="background:#00705d;left:21.428571428571427%;top:42.36328125%"></i><i style="background:#00705d;left:28.571428571428573%;top:32.44384765625%"></i><i style="background:#00705d;left:35.714285714285715%;top:34.957275390625%"></i><i style="background:#00705d;left:39.285714285714285%;top:43.75%"></i><i style="background:#00705d;left:42.857142857142854%;top:63.466796875%"></i><i style="background:#00705d;left:57.142857142857146%;top:64.324951171875%"></i><i style="background:#00705d;left:60.714285714285715%;top:64.197998046875%"></i><i style="background:#00705d;left:71.42857142857143%;top:65.560302734375%"></i><i style="background:#00705d;left:75.0%;top:66.640625%"></i><i style="background:#00705d;left:82.14285714285714%;top:67.337646484375%"></i><i style="background:#00705d;left:85.71428571428571%;top:67.813720703125%"></i><i style="background:#00705d;left:89.28571428571429%;top:68.1640625%"></i><i style="background:#00705d;left:92.85714285714286%;top:68.43505859375%"></i><i style="background:#00705d;left:100.0%;top:68.465576171875%"></i>
+        <div class="submissions"><span style="left:0.0%">2</span><span style="left:10.714285714285714%">5</span><span style="left:28.571428571428573%">10</span><span style="left:46.42857142857143%">15</span><span style="left:64.28571428571429%">20</span><span style="left:82.14285714285714%">25</span><span style="left:100.0%">30</span></div></div>
+        <div class="axis-x">Submission number</div>
+        <div class="curve-key"><span style="--ink-line:#00705d">Program size <b>65.2 KiB</b></span></div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure 4.</span> <a href="appendix/#gemma-validation">Validation results</a> through submission 30. Dots mark each new best program. The best program (submission 30) matched Gemma on 87.6% of ordinary inputs and 86.75% of interventions.</figcaption></figure></div>
+<p>We next examine how well the agent’s program predicts Gemma’s answers on new inputs. A natural baseline for addition is a program that always returns the correct sum. We call this baseline the <em>calculator</em>.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 11" id="fn11" tabindex="-1"><a href="#fnref11" aria-label="Return to reference 11" role="doc-backlink">11</a> Each heuristic votes for the next digit. <a href="appendix/#uncertainty">Appendix F</a> explains how we learned the <a href="appendix/#bag-of-heuristics">weight of each vote</a> from Gemma’s answers on training problems.</aside><p>On 1,000 held-out problems, the calculator matches 81.7% of Gemma’s answers. Our adaptation of the <a href="#ref-heuristics" id="cite-heuristics"><em>bag of heuristics</em></a> baseline matches 74.1%.<a href="#fn11" class="footnote-ref" aria-label="Note 11" id="fnref11" role="doc-noteref"><sup>11</sup></a></p></div>
+<p>The agent’s program achieves <strong>87.7% agreement</strong> with Gemma. When Gemma makes a mistake, the program reproduces it exactly <strong>nearly half the time</strong>.</p>
+<div class="preview"><figure class="preview-frame" id="fig-exact">
+    <div class="frame"><div class="fhead"><h4>Predicting Gemma’s answers</h4></div><div class="stage"><table class="match-chart" aria-label="Exact agreement with Gemma">
+      <thead><tr><th scope="col" class="predictor-axis">Predictor</th>
+        <th scope="col">Overall</th><th scope="col">When Gemma is wrong</th></tr></thead>
+      <tbody><tr><th scope="row">Bag of heuristics</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:74.100000%"></i></div>
+          <span>74.1%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:8.743169%"></i></div>
+          <span>8.7%</span></div></td></tr><tr><th scope="row">Calculator</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:81.700000%"></i></div>
+          <span>81.7%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:0.000000%"></i></div>
+          <span>0%</span></div></td></tr><tr><th scope="row">Heuristics + calculator</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:81.700000%"></i></div>
+          <span>81.7%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:0.000000%"></i></div>
+          <span>0%</span></div></td></tr><tr><th scope="row">Randomized trees</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:81.700000%"></i></div>
+          <span>81.7%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:0.000000%"></i></div>
+          <span>0%</span></div></td></tr><tr class="agent-result"><th scope="row">Agent’s program<br> without weight access</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:85.900000%"></i></div>
+          <span>85.9%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:38.251366%"></i></div>
+          <span>38.3%</span></div></td></tr><tr class="agent-result"><th scope="row">Agent’s program<br> with weight access</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:87.700000%"></i></div>
+          <span>87.7%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:49.726776%"></i></div>
+          <span>49.7%</span></div></td></tr></tbody>
+      <tfoot aria-hidden="true"><tr><td></td><td><div class="match-scale"><span>0</span><span>50</span><span>100</span></div></td><td><div class="match-scale"><span>0</span><span>50</span><span>100</span></div></td></tr></tfoot>
+    </table><div class="match-axis">Agreement with Gemma (%)</div></div></div>
+    <figcaption><span class="figure-label">Figure 5.</span> Both programs predict Gemma’s answers more accurately than any of the four baselines, especially when Gemma is wrong.</figcaption></figure></div>
+<p><strong>How does the program predict Gemma’s mistakes?</strong> Consider <code>313,610 + 829,889</code>. The correct sum is <code>1,143,499</code>. The program predicts <code>1,143,509</code>, exactly the answer Gemma gives.</p>
+<p>The two answers first differ in the hundreds column. To decide whether to carry a one into this column, the calculator adds the last two digits of each number. Since <code>10 + 89 = 99</code>, there is no carry.</p>
+<p>Gemma writes its answer from left to right. After writing <code>1143</code>, the program has to <a href="#ref-lookahead" id="cite-lookahead">anticipate a carry</a> from the tens. It computes a <strong>carry score</strong> by adding three contributions, each weighted according to what the agent learned from Gemma’s answers. If the score is positive, the program carries a one.</p>
+<div class="preview"><figure class="preview-frame" id="fig-carry">
+    <div class="frame"><div class="fhead"><h4>How the program predicts a carry</h4></div><div class="stage"><div class="eq">313,610 + 829,889</div>
+    <div class="carry-example"><div class="carry-column">
+          <div class="carry-label">Calculator</div>
+          <pre class="sample"><code><span class="annotation"># Add the two endings, 10 and 89.</span>
+left = 313610 % 100    <span class="value"># 10</span>
+right = 829889 % 100   <span class="value"># 89</span>
+total = left + right   <span class="value"># 99</span>
+
+<span class="annotation"># 99 is below 100, so do not carry.</span>
+carry = int(total &gt;= 100)     <span class="value"># 0</span>
+
+<span class="annotation"># 6 + 8 + 0 = 14. Write the last digit.</span>
+digit = (6 + 8 + carry) % 10  <span class="value"># 4</span></code></pre>
+          <div class="carry-outcome">No carry. The hundreds digit is 4.</div>
+          <b class="sum-value">1,143,<mark>49</mark>9</b></div><div class="carry-column">
+          <div class="carry-label">Agent’s program</div>
+          <pre class="sample"><code><span class="annotation"># Add the contributions for this sum.</span>
+score = (digit_term     <span class="value"># +2.36</span>
+       + carry_term     <span class="value"># +0.32</span>
+       + neuron_term)   <span class="value"># +3.26</span>
+
+<span class="annotation"># +5.94 is positive, so carry one.</span>
+carry = int(score &gt; 0)        <span class="value"># 1</span>
+
+<span class="annotation"># 6 + 8 + 1 = 15. Write the last digit.</span>
+digit = (6 + 8 + carry) % 10  <span class="value"># 5</span></code></pre>
+          <div class="carry-outcome">Carry one. The hundreds digit is 5.</div>
+          <b class="sum-value">1,143,<mark>50</mark>9</b></div></div>
+    <div class="gemma-answer">Gemma’s answer <b class="sum-value">1,143,<mark>50</mark>9</b></div>
+    <div class="score-explanation">
+      <h5>How is a carry score computed?</h5>
+      <dl><div><dt><b>+2.36</b> Input digits</dt><dd>The program looks up weights for nearby digit patterns and adds a fixed bias for the hundreds column.</dd></div><div><dt><b>+0.32</b> Earlier carry</dt><dd>The program uses its carry prediction for the previous column to help predict the next one.</dd></div><div><dt><b>+3.26</b> Neuron estimates</dt><dd>The program uses its predictions of three neurons’ activations in Gemma to help decide whether to carry.</dd></div></dl>
+    </div></div></div>
+    <figcaption><span class="figure-label">Figure 6.</span> The program correctly predicts that Gemma will write 5 instead of 4 in the hundreds column. We can trace this prediction to the program’s carry calculation.</figcaption></figure></div>
+<details id="python-execution" data-nav="Qwen on Python code">
+<summary>
+Predicting how Qwen evaluates a Python function<span class="study-finding">The agent’s program matches Qwen’s answers more often than the Python function does.</span>
+</summary>
+<p>We next ask whether an agent can predict how a language model evaluates a Python function.</p>
+<p>We chose a function that takes a list of six digits and returns the largest digit. For each list, we gave Qwen2.5-Coder-1.5B the code and a description of what the function does, then asked it to predict the output.</p>
+<p>We asked Claude Opus 5.5 to search for a program that predicts Qwen’s answer. Just as we used a calculator for addition, we used the result of running the function in Python as our baseline.</p>
+<p>On 1,092 held-out test inputs, the agent’s program matches <strong>92.1% of Qwen’s answers</strong>, compared with 89.2% for the Python function. When Qwen makes a mistake, the program reproduces it <strong>81.4% of the time</strong>.</p>
+<p>Consider what happens when we exchange the first and last digits of a list.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th style="text-align: left;">Input</th>
+<th style="text-align: right;">Python returns</th>
+<th style="text-align: right;">Qwen answers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>[5, 5, 0, 0, 3, 6]</code></td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>[6, 5, 0, 0, 3, 5]</code></td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">5</td>
+</tr>
+</tbody>
+</table></div>
+<p>The Python function returns <code>6</code> in both cases. Qwen’s answer changes from <code>6</code> to <code>5</code>.</p>
+<p>The agent’s program captures this sensitivity to order. It assigns a weight to each position based on the digit there and the other digits in the list. It then adds up the weights for each digit and predicts the one with the greatest total. Depending on their positions, the two <code>5</code>s can outweigh the single <code>6</code>.</p>
+<div class="preview"><figure class="preview-frame" id="qwen-results">
+    <div class="frame"><div class="fhead"><h4>Predicting Qwen’s answers</h4></div><div class="stage">
+    <div class="pair-code">
+      <div><b>Python function shown to Qwen</b><pre class="sample"><code>def f(xs):
+    best = xs[0]
+    for x in xs[1:]:
+        if x &gt; best:
+            best = x
+    return best</code></pre></div>
+      <div><b>Agent’s program in pseudocode</b><pre class="sample"><code>def predict(xs):
+    scores = score_positions(xs)
+    weights = softmax(scores)
+    votes = [0] * 10
+    for d, w in zip(xs, weights):
+        votes[d] += w
+    return argmax(votes)</code></pre></div>
+    </div>
+    <table class="match-chart" aria-label="Exact agreement with Qwen">
+      <thead><tr><th scope="col" class="predictor-axis">Predictor</th>
+        <th scope="col">Overall</th><th scope="col">When Qwen is wrong</th></tr></thead>
+      <tbody><tr><th scope="row">Python function</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:89.194139%"></i></div>
+          <span>89.2%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:0.000000%"></i></div>
+          <span>0%</span></div></td></tr><tr class="agent-result"><th scope="row">Agent’s program</th><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:92.124542%"></i></div>
+          <span>92.1%</span></div></td><td><div class="match-rate">
+          <div class="match-track" aria-hidden="true"><i style="width:81.355932%"></i></div>
+          <span>81.4%</span></div></td></tr></tbody>
+      <tfoot aria-hidden="true"><tr><td></td><td><div class="match-scale"><span>0</span><span>50</span><span>100</span></div></td><td><div class="match-scale"><span>0</span><span>50</span><span>100</span></div></td></tr></tfoot>
+    </table><div class="match-axis">Agreement with Qwen (%)</div></div></div>
+    <figcaption><span class="figure-label">Figure 7.</span> A weighted vote over the digits predicts Qwen’s answers more accurately than running the Python function.</figcaption></figure></div>
+</details>
+<p>In these examples, we evaluate programs by how faithfully they reproduce the model’s behavior. Another way to evaluate an explanation is by what it enables us to do.</p>
+<h2 id="applications"><span>IV.</span> What recovered programs enable</h2>
+<p>A recurring criticism of mechanistic interpretability is that even a detailed understanding of how a model works may offer little guidance on how to improve it. For example, identifying the neurons responsible for a particular mistake still leaves open how we should change them to correct it.</p>
+<p>Neural network decompilation offers a promising way to bridge this gap. Because our explanations are executable, we can experiment with changes to a program, predict their effects and use its bindings to guide interventions in the model itself.</p>
+<p>We explore three applications of this idea — debugging models, controlling competing computations and transferring programs across models.</p>
+<h3 id="repair-a-model-by-experimenting-on-the-program">Debugging a model by experimenting on its program</h3>
+<p><a id="permanent-repair"></a>The program from Section III reproduces many of Gemma’s mistakes in six-digit addition. If we teach the program to add more accurately, can we transfer what it learns back to Gemma?</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 12" id="fn12" tabindex="-1"><a href="#fnref12" aria-label="Return to reference 12" role="doc-backlink">12</a> Ranking sums by the program’s carry score reveals more of Gemma’s mistakes per query than using a trained classifier. See <a href="appendix/#query-budget">Appendix G</a>.</aside><p>To decide whether to carry a one, the program uses its estimates of the activations of three neurons in Gemma.<a href="#fn12" class="footnote-ref" aria-label="Note 12" id="fnref12" role="doc-noteref"><sup>12</sup></a> Each neuron has a <em>gate</em> that controls how strongly it responds. We call the three gate signals A, B and C.</p></div>
+<p><strong>Learning the correction.</strong> We let the program adjust each gate signal by combining it with the other two. We used addition problems with known answers to learn which combinations improve the program’s carry decisions. For example, the new signal for gate B consists mostly of B, with smaller contributions from A and C. This step requires no further calls to Gemma.</p>
+<p><strong>Transferring the correction.</strong> In layer 16 of Gemma, the feed-forward network (MLP) computes the gate signals by multiplying its input by a weight matrix. Each row of this matrix computes one neuron’s gate signal. We edit the three rows corresponding to the neurons whose gate signals the program estimates.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 13" id="fn13" tabindex="-1"><a href="#fnref13" aria-label="Return to reference 13" role="doc-backlink">13</a> We report accuracy on 2,048 new sums, averaged over <a href="appendix/#repair-fits">five fits of the correction</a>. The original program search used Gemma’s weights and activations.</aside><p>Since all three rows act on the same input, adding a fraction of row A to row B adds the same fraction of signal A to signal B. We used this property to update all three rows at once. For each row, we combined the original rows in the proportions the program had learned for that gate.<a href="#fn13" class="footnote-ref" aria-label="Note 13" id="fnref13" role="doc-noteref"><sup>13</sup></a></p></div>
+<p>After this one-time edit, Gemma’s accuracy on new problems rises <strong>from 81.3% to 83.8%</strong>. Gemma generates the answers on its own, without running the program.</p>
+<div class="preview"><figure class="preview-frame" id="weight-edit">
+    <div class="frame"><div class="fhead"><h4>Transferring a correction from the program to Gemma</h4></div><div class="stage"><div class="mix-transfer">
+      <div class="mix-panel">
+        <div class="mix-title"><span>1</span>In the program</div>
+        <div class="mix-explanation">Learn how to combine three gate signals to improve the program’s carry decisions.</div>
+        <div class="mix-code">
+        <div class="mix-source-label">Pseudocode</div>
+        <pre><code><span class="mix-comment"># Fit on training sums</span>
+weights = <span class="mix-call">fit</span>(sums)
+a, b, c = weights[<span class="gate-B">"B"</span>]
+
+<span class="mix-comment"># Update gate B</span>
+<span class="gate-B">new_gate_B</span> = (
+    <span class="gate-A">a * gate_A</span>
+  + <span class="gate-B">b * gate_B</span>
+  + <span class="gate-C">c * gate_C</span>
+)</code></pre>
+      </div>
+      </div>
+      <div class="mix-bridge" aria-hidden="true">
+        <svg viewBox="0 0 64 22"><path d="M2 11H60 M51 3L60 11L51 19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/></svg>
+      </div>
+      <div class="mix-panel">
+        <div class="mix-title"><span>2</span>In Gemma’s layer 16 MLP</div>
+        <div class="mix-explanation">Use the same coefficients to combine rows of the gate weight matrix.</div>
+        <svg class="mix-model" viewBox="0 0 338 250" role="img"
+        aria-label="The gate weight matrix in Gemma’s layer 16 MLP, before and after the edit. Each row computes one neuron’s gate signal. The new row B is a times row A plus b times row B plus c times row C. Rows A and C use their own combinations.">
+        <defs><pattern id="gate-grid" width="10" height="8" patternUnits="userSpaceOnUse" x="1" y="31">
+          <rect width="8" height="6" rx="1" fill="#e1e7ef"/>
+        </pattern></defs>
+        <path d="M89 66 C126 66 127 66 164 66" fill="none" stroke="#d0d9e4" stroke-width="1.5"/><path d="M89 66 C126 66 127 210 164 210" fill="none" stroke="#d0d9e4" stroke-width="1.5"/><path d="M89 138 C126 138 127 66 164 66" fill="none" stroke="#d0d9e4" stroke-width="1.5"/><path d="M89 138 C126 138 127 210 164 210" fill="none" stroke="#d0d9e4" stroke-width="1.5"/><path d="M89 210 C126 210 127 66 164 66" fill="none" stroke="#d0d9e4" stroke-width="1.5"/><path d="M89 210 C126 210 127 210 164 210" fill="none" stroke="#d0d9e4" stroke-width="1.5"/><path class="gate-band" d="M89 66 C126 66 127 128 164 128" fill="none" stroke="#0a8778" stroke-width="4.894"/><path class="gate-band" d="M89 138 C126 138 127 138 164 138" fill="none" stroke="#345abd" stroke-width="18.000"/><path class="gate-band" d="M89 210 C126 210 127 148 164 148" fill="none" stroke="#bb7023" stroke-width="3.395"/><g class="gate-coefficient gate-A">
+          <rect x="115.5" y="86.0" width="22" height="22" rx="4" fill="#fff" stroke="#0a8778" stroke-width="1.5"/>
+          <text x="126.5" y="102.0">a</text></g><g class="gate-coefficient gate-B">
+          <rect x="115.5" y="127.0" width="22" height="22" rx="4" fill="#fff" stroke="#345abd" stroke-width="1.5"/>
+          <text x="126.5" y="143.0">b</text></g><g class="gate-coefficient gate-C">
+          <rect x="115.5" y="168.0" width="22" height="22" rx="4" fill="#fff" stroke="#bb7023" stroke-width="1.5"/>
+          <text x="126.5" y="184.0">c</text></g>
+        <g class="gate-matrix">
+          <text class="mix-label" x="45" y="17">Before</text>
+          <path d="M5 30h80v16h-80z M5 86h80v32h-80z M5 158h80v32h-80z M5 230h80v16h-80z" fill="url(#gate-grid)"/>
+          <g class="gate-source gate-A">
+              <rect x="5" y="50" width="80" height="32" rx="3" fill="currentColor" fill-opacity="0.12"/>
+              <text x="45" y="71.5">Row A</text></g><g class="gate-source gate-B">
+              <rect x="5" y="122" width="80" height="32" rx="3" fill="currentColor" fill-opacity="0.12"/>
+              <text x="45" y="143.5">Row B</text></g><g class="gate-source gate-C">
+              <rect x="5" y="194" width="80" height="32" rx="3" fill="currentColor" fill-opacity="0.12"/>
+              <text x="45" y="215.5">Row C</text></g>
+          <path d="M6 30h-5v216h5 M84 30h5v216h-5" fill="none" stroke="#75869e" stroke-width="1.4"/>
+        </g><g class="gate-matrix">
+          <text class="mix-label" x="208" y="17">After</text>
+          <path d="M168 30h80v16h-80z M168 86h80v32h-80z M168 158h80v32h-80z M168 230h80v16h-80z" fill="url(#gate-grid)"/>
+          <g class="new-row gate-A">
+              <rect x="168" y="50" width="80" height="32" rx="3" fill="currentColor" fill-opacity="0.12"/>
+              <text x="208" y="71.5">Row A</text></g><g class="new-row selected gate-B">
+              <rect x="168" y="122" width="80" height="32" rx="3" fill="currentColor" fill-opacity="1"/>
+              <text x="208" y="143.5">Row B</text></g><g class="new-row gate-C">
+              <rect x="168" y="194" width="80" height="32" rx="3" fill="currentColor" fill-opacity="0.12"/>
+              <text x="208" y="215.5">Row C</text></g>
+          <path d="M169 30h-5v216h5 M247 30h5v216h-5" fill="none" stroke="#75869e" stroke-width="1.4"/>
+        </g>
+        <text class="mix-label" x="304" y="17">Neurons</text>
+        <g class="gate-neuron gate-A">
+          <path d="M256 66h20" stroke="#879bb3" stroke-width="1.9"/>
+          <path d="M272 61l8 5-8 5" fill="#879bb3"/>
+          <circle cx="304" cy="66" r="20" stroke="currentColor" stroke-width="2.2" fill="currentColor" fill-opacity=".09"/>
+          <text x="304" y="72">A</text></g><g class="gate-neuron gate-B">
+          <path d="M256 138h20" stroke="#345abd" stroke-width="1.9"/>
+          <path d="M272 133l8 5-8 5" fill="#345abd"/>
+          <circle cx="304" cy="138" r="20" stroke="currentColor" stroke-width="2.2" fill="currentColor" fill-opacity=".09"/>
+          <text x="304" y="144">B</text></g><g class="gate-neuron gate-C">
+          <path d="M256 210h20" stroke="#879bb3" stroke-width="1.9"/>
+          <path d="M272 205l8 5-8 5" fill="#879bb3"/>
+          <circle cx="304" cy="210" r="20" stroke="currentColor" stroke-width="2.2" fill="currentColor" fill-opacity=".09"/>
+          <text x="304" y="216">C</text></g>
+      </svg>
+      </div>
+    </div><div class="mix-eval">
+        <div class="mix-title"><span>3</span>Gemma answers a new problem on its own</div>
+        <div class="transfer-example">685,500 + 410,643</div>
+        <div class="grid2 sample-answers"><div>Original Gemma<b>1,106,143</b></div><div>Edited Gemma<b>1,096,143</b></div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure 8.</span> The coefficients that combine gate signals in the program also tell us how to combine rows in Gemma’s MLP. The colored paths trace the edit for neuron B. The edit updates all three rows together.</figcaption></figure></div>
+<p><a id="input-specific-interventions"></a><strong>Tailoring interventions to individual inputs.</strong> The weight edit above applies to every input. A change that corrects one sum can introduce an error on another, so we test whether the program can choose a better intervention for each sum.</p>
+<p>We returned to the original Gemma and kept its weights fixed. For each sum, we used the program to simulate increasing or decreasing the activation of one of the three neurons. When the program predicted a mistake and an intervention that would correct it, we tried that intervention in Gemma.</p>
+<p>Consider <code>209,952 + 226,928</code>. The program predicts that Gemma will get the hundreds digit wrong and that reducing one neuron’s activation will correct it. After that intervention, Gemma gives the correct answer.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 14" id="fn14" tabindex="-1"><a href="#fnref14" aria-label="Return to reference 14" role="doc-backlink">14</a> On the same sums, the program’s choices correct more mistakes and introduce fewer new ones than the fixed intervention. See <a href="appendix/#repair-results">Appendix H</a>.</aside><p>For comparison, we applied the best fixed intervention to those same sums. We count <em>net corrections</em> by subtracting new errors from mistakes corrected. <strong>The program’s choices yield more than four times as many net corrections</strong> as the fixed intervention.<a href="#fn14" class="footnote-ref" aria-label="Note 14" id="fnref14" role="doc-noteref"><sup>14</sup></a></p></div>
+<p><a id="intervention-simulations"></a><strong>Improving intervention selection with program simulations.</strong> In the experiment above, the program chooses the intervention. We now let a random forest make that choice and test whether the program’s simulations improve its decisions.</p>
+<p>We trained two random forests on the same examples of Gemma’s responses to past interventions. Each forest estimates <strong>the probability that Gemma will get the entire sum right</strong>. It makes a separate prediction for each intervention and for leaving Gemma unchanged.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 15" id="fn15" tabindex="-1"><a href="#fnref15" aria-label="Return to reference 15" role="doc-backlink">15</a> We recorded <a href="appendix/#repair-predictor">both random forests’ choices</a> before running Gemma on the test problems. Gemma’s prompt did not include the correct sum.</aside><p>Both forests use the input digits, the carries and the correct sum. One forest also uses information from the simulations, such as which interventions lead the program to the correct answer.<a href="#fn15" class="footnote-ref" aria-label="Note 15" id="fnref15" role="doc-noteref"><sup>15</sup></a></p></div>
+<p>We applied each forest’s top choice only when it predicted a gain of more than five percentage points over leaving Gemma unchanged. The two forests choose to intervene about equally often, but <strong>access to the simulations more than triples the number of net corrections</strong>.</p>
+<div class="preview"><figure class="preview-frame" id="fig-repair-value">
+    <div class="frame"><div class="fhead"><h4>Net corrections with and without program simulations</h4></div><div class="stage"><div class="bar-chart" role="group" aria-label="Errors corrected minus new errors by random forest">
+      <div class="axes"><span class="axis-y">Random forest</span><span class="axis-x">Errors corrected minus new errors</span></div>
+      <div class="bar"><div>Without simulations</div>
+        <div class="track"><i class="" style="width:22.0000%"></i></div>
+        <div class="num ">66</div></div><div class="bar"><div>With simulations</div>
+        <div class="track"><i class="blue" style="width:79.6667%"></i></div>
+        <div class="num blue">239</div></div><div class="scale" aria-hidden="true"><div><span style="left:0%">0</span><span style="left:25%">75</span><span style="left:50%">150</span><span style="left:75%">225</span><span style="left:100%">300</span></div></div></div></div></div>
+    <figcaption><span class="figure-label">Figure 9.</span> With the program’s simulations, the random forest chooses interventions that correct more mistakes and introduce fewer new ones.</figcaption></figure></div>
+<details id="biographies" data-nav="Debiasing an occupation classifier without retraining">
+<summary>
+Debiasing an occupation classifier without retraining<span class="study-finding">We use the program to weaken a spurious link between gender and occupation.</span>
+</summary>
+<p>How can we reduce a classifier’s reliance on gender without retraining it?</p>
+<p>We trained a classifier on top of Pythia-70M to predict whether the subject of a short biography was a professor or a nurse. We deliberately included only male professors and female nurses in the training set. This makes gender a <strong>spurious feature</strong> for predicting occupation. It perfectly predicts the training labels, but the association disappears on our balanced test set.</p>
+<p>We asked Claude Opus 5.5 to search for a program that predicts the classifier’s answers. The agent saw no biographies of female professors or male nurses. We scored each submission on agreement with the classifier before and after interventions, with a penalty for program length.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 16" id="fn16" tabindex="-1"><a href="#fnref16" aria-label="Return to reference 16" role="doc-backlink">16</a> <a href="appendix/#occupation-program">Appendix I</a> shows the submitted program and how the binding to <code>gender0</code> works.</aside><p>The agent compared how neurons in the first feed-forward layer responded to pronouns such as “he” and “she.” It bound the program variable <code>gender0</code>, which records gender cues, to the 256 neurons it identified.<a href="#fn16" class="footnote-ref" aria-label="Note 16" id="fnref16" role="doc-noteref"><sup>16</sup></a></p></div>
+<p>We evaluated the program on a held-out test set with equal numbers of biographies from all four groups. Before any intervention, the program matches 85.8% of the classifier’s answers.</p>
+<p>When we set <code>gender0</code> to zero, the program predicts that silencing the corresponding neurons will improve the classifier’s accuracy. We silenced those neurons and checked the classifier’s answers against the actual occupations in the same biographies.</p>
+<p><strong>The classifier’s accuracy rises from 67% to 86%.</strong> The gains come from female professors and male nurses, the two groups missing from the training set.</p>
+<div class="preview"><figure class="preview-frame" id="fig-bios">
+    <div class="frame"><div class="fhead"><h4>Occupation accuracy before and after the intervention</h4></div><div class="stage"><table class="results" aria-label="Classifier accuracy by group">
+      <thead><tr><th scope="col">Group</th><th scope="col">Original</th><th scope="col">After intervention</th></tr></thead>
+      <tbody><tr><th scope="row">Male professors</th><td>100.0%</td><td>99.4%</td></tr><tr><th scope="row">Female professors</th><td>33.9%</td><td>79.3%</td></tr><tr><th scope="row">Male nurses</th><td>33.9%</td><td>66.7%</td></tr><tr><th scope="row">Female nurses</th><td>99.4%</td><td>97.1%</td></tr><tr class="chosen"><th scope="row">Overall</th><td>66.8%</td><td>85.6%</td></tr></tbody></table>
+      <div class="note">The test set contains 174 biographies per group.</div></div></div>
+    <figcaption><span class="figure-label">Figure 10.</span> Silencing the selected neurons improves accuracy for female professors and male nurses, the two groups missing from training.</figcaption></figure></div>
+</details>
+<h3 id="predict-how-an-edit-changes-the-rule-a-model-follows">Understanding and controlling competing computations</h3>
+<p>If a model learns two algorithms for the same task, <strong>can we choose which one it uses?</strong></p>
+<p>This question matters for AI safety when a model learns both the intended rule and a shortcut. If the two rules agree on most training examples, which one will the model follow when they disagree?</p>
+<p>We study a controlled version of this problem. We trained a one-layer transformer with two attention heads on examples generated by two rules. We then tested whether a program could help us steer the model toward either rule.</p>
+<p><strong>SUM</strong> adds the four input numbers, while <strong>FIRST</strong> multiplies the first number by four. Given <code>4 3 4 5</code>, both rules return <code>16</code>. Change the first number to <code>2</code>, and SUM returns <code>14</code> while FIRST returns <code>8</code>.</p>
+<p>We constructed the training data so that SUM and FIRST gave the same answer in 90% of examples. When the rules disagreed, we paired the same four numbers with two different answers, one from each rule. We gave the model no indication of which rule to use.</p>
+<p>On new inputs where the rules disagree, the trained model sometimes favors SUM and sometimes FIRST.</p>
+<p><strong>Searching for a program.</strong> We gave Claude Opus 5.5 both rules and access to the model’s weights and activations on training examples. To distinguish a slight preference for SUM from near certainty, we asked the agent to predict how much probability the model assigns to each answer.</p>
+<p>We scored each submission on how closely it matched those probabilities before and after interventions, with a penalty for program length. On held-out data, the selected program predicts the model’s most likely answer in <strong>92.8% of ordinary cases</strong> and <strong>97.0% of intervention tests</strong>.</p>
+<p><strong>Two paths to the answer.</strong> To see where we might intervene, we now trace how the program and the model score the two answers to <code>2 3 4 5</code>.</p>
+<p>Head 0 pays roughly equal attention to all four numbers. Head 1 pays almost all its attention to the first number, <code>2</code>. The agent binds <code>sum_code</code> to the output of head 0 and <code>first_code</code> to the output of head 1.</p>
+<p>The program combines these variables into a single vector, <code>stream</code>. The <strong>direct path</strong> scores each possible answer from this vector. The <strong>feed-forward path</strong> first passes the vector through the feed-forward layer. The agent binds <code>readout</code> to this layer’s output. The program adds the scores from both paths to predict the model’s answer.</p>
+<div class="preview"><figure class="preview-frame" id="rule-bindings">
+    <div class="frame"><div class="fhead"><h4>How the program maps to the model</h4></div><div class="stage"><div class="rb-tabs" role="group" aria-label="Choose a weight edit">
+  <button type="button" aria-pressed="true" data-mode="original">No edit</button>
+  <button type="button" aria-pressed="false" data-mode="sum">Favor SUM</button>
+  <button type="button" aria-pressed="false" data-mode="first">Favor FIRST</button>
+</div>
+<div class="rb-explain" aria-live="polite">
+  <span data-state="original">Darker numbers receive more attention. The horizontal lines show the agent’s bindings.</span>
+  <span data-state="sum" hidden>Multiply <code>readout</code> by 1.5 in the program and the feed-forward layer’s output by 1.5 in the model.</span>
+  <span data-state="first" hidden>Set <code>sum_code</code> to zero in the program and remove head 0’s contribution in the model.</span>
+</div>
+<div class="rb-board">
+  <div class="rb-title">Agent’s program</div>
+  <div class="rb-title">Model</div>
+  <pre class="rule-program rb-source" aria-label="Excerpt from the agent’s program"><code data-site="L0H0"><span class="rb-statement"><span class="rb-variable">sum_code</span> = <span class="rb-func">route_softmax</span>(<wbr><span class="rb-func">linear</span>(<wbr>key, sum_value), <span class="rb-func">pair_dot</span>(<wbr>one, <span class="rb-func">linear</span>(<wbr>key, sum_score)), every)</span></code>
+<code data-site="L0H1"><span class="rb-statement"><span class="rb-variable">first_code</span> = <span class="rb-func">route_softmax</span>(<wbr><span class="rb-func">linear</span>(<wbr>key, first_value), <span class="rb-func">pair_dot</span>(<wbr>one, <span class="rb-func">linear</span>(<wbr>key, first_score)), every)</span></code>
+<code><span class="rb-statement"><span class="rb-comment"># Combine both head outputs and a constant.</span></span>
+<span class="rb-statement"><span class="rb-variable">stream</span> = <span class="rb-func">concat</span>(<wbr>sum_code, first_code, one)</span>
+<span class="rb-statement"><span class="rb-variable">hidden</span> = <span class="rb-func">gelu</span>(<wbr><span class="rb-func">linear</span>(<wbr>stream, mlp_in))</span></code>
+<code data-site="L0M"><span class="rb-statement"><span class="rb-variable">readout</span> = <span class="rb-func">linear</span>(<wbr><span class="rb-func">concat</span>(<wbr><span class="rb-func">linear</span>(<wbr>hidden, mlp_out), one), mlp_basis)</span></code>
+<code><span class="rb-statement"><span class="rb-variable">direct</span> = <span class="rb-func">linear</span>(<wbr>stream, unembed)</span>
+<span class="rb-statement"><span class="rb-return">return</span> <span class="rb-func">last</span>(<wbr>direct + readout)</span></code></pre>
+  <div class="rb-block rb-head" data-site="L0H0"><span>Head 0<span class="rb-mult" data-state="first" hidden>× 0</span></span><div class="rb-tiles"><span role="img" aria-label="2 receives 22.8% of the attention" title="2 receives 22.8% of the attention" style="background:rgba(37,79,174,0.2284016);color:#19396e">2</span><span role="img" aria-label="3 receives 23.5% of the attention" title="3 receives 23.5% of the attention" style="background:rgba(37,79,174,0.2345631);color:#19396e">3</span><span role="img" aria-label="4 receives 21.9% of the attention" title="4 receives 21.9% of the attention" style="background:rgba(37,79,174,0.2191009);color:#19396e">4</span><span role="img" aria-label="5 receives 20.5% of the attention" title="5 receives 20.5% of the attention" style="background:rgba(37,79,174,0.2051752);color:#19396e">5</span></div></div>
+  <div class="rb-block rb-head" data-site="L0H1"><span>Head 1</span><div class="rb-tiles"><span role="img" aria-label="2 receives more than 99.9% of the attention" title="2 receives more than 99.9% of the attention" style="background:rgba(37,79,174,0.9999923);color:#fff">2</span><span role="img" aria-label="3 receives less than 0.1% of the attention" title="3 receives less than 0.1% of the attention" style="background:rgba(37,79,174,0.0000057);color:#19396e">3</span><span role="img" aria-label="4 receives less than 0.1% of the attention" title="4 receives less than 0.1% of the attention" style="background:rgba(37,79,174,0.0000004);color:#19396e">4</span><span role="img" aria-label="5 receives less than 0.1% of the attention" title="5 receives less than 0.1% of the attention" style="background:rgba(37,79,174,0.0000012);color:#19396e">5</span></div></div>
+  <div class="rb-flow rb-target">
+    <div class="rb-combine">
+      <div class="rb-down" aria-hidden="true"></div>
+      <div class="rb-block">Combined head outputs</div>
+      <div class="rb-split" aria-hidden="true"></div>
+    </div>
+    <div class="rb-branches">
+      <div class="rb-block" data-site="L0M">Feed-forward path<span class="rb-mult" data-state="sum" hidden>× 1.5</span></div>
+      <div class="rb-block">Direct path</div>
+    </div>
+    <div class="rb-total">
+      <div class="rb-join" aria-hidden="true"></div>
+      <div class="rb-block">Add scores</div>
+    </div>
+  </div>
+</div>
+<div class="rb-results" aria-live="polite" aria-atomic="true"><div class="rb-pair" data-state="original"><div class="rb-result"><strong>Program prediction</strong><div><span>SUM (14)</span><b>41.4%</b></div><div><span>FIRST (8)</span><b>40.1%</b></div></div><div class="rb-result"><strong>Model probability</strong><div><span>SUM (14)</span><b>39.8%</b></div><div><span>FIRST (8)</span><b>42.5%</b></div></div></div><div class="rb-pair" data-state="sum" hidden><div class="rb-result"><strong>Program prediction</strong><div><span>SUM (14)</span><b>79.8%</b></div><div><span>FIRST (8)</span><b>3.1%</b></div></div><div class="rb-result"><strong>Model probability</strong><div><span>SUM (14)</span><b>80.1%</b></div><div><span>FIRST (8)</span><b>3.6%</b></div></div></div><div class="rb-pair" data-state="first" hidden><div class="rb-result"><strong>Program prediction</strong><div><span>SUM (14)</span><b>&lt;0.1%</b></div><div><span>FIRST (8)</span><b>78.9%</b></div></div><div class="rb-result"><strong>Model probability</strong><div><span>SUM (14)</span><b>&lt;0.1%</b></div><div><span>FIRST (8)</span><b>79.1%</b></div></div></div></div>
+</div></div>
+    <figcaption><span class="figure-label">Figure 11a.</span> <strong>Using bindings to steer the model.</strong> The lines connect variables in the agent’s program (left) to their corresponding model components (right). Select <strong>Favor SUM</strong> or <strong>Favor FIRST</strong> to see how an intervention in the program predicts the effect of a weight edit in the model.</figcaption></figure></div>
+<p>When the rules disagree, <strong>the direct path tends to favor FIRST and the feed-forward path tends to favor SUM</strong>. On average, the two contributions nearly cancel each other out.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 17" id="fn17" tabindex="-1"><a href="#fnref17" aria-label="Return to reference 17" role="doc-backlink">17</a> Both edits preserve the model’s answers on inputs where the two rules agree. See <a href="appendix/#steering-rules">Appendix J</a> for the experimental setup and evaluation.</aside><p><a id="rule-edits"></a><strong>Steering the model.</strong> We tried two edits in the program, one to favor each rule. For each edit, we recorded the program’s predictions before making the corresponding change to the model’s weights. We then measured how often the model chose each answer on test inputs where the rules disagree.<a href="#fn17" class="footnote-ref" aria-label="Note 17" id="fnref17" role="doc-noteref"><sup>17</sup></a></p></div>
+<ul>
+<li><strong>To favor SUM</strong>, we increased the feed-forward path’s contribution by half. The model now chooses SUM on <strong>85% of inputs, up from 40%</strong>.</li>
+<li><strong>To favor FIRST</strong>, we removed the contribution of head 0. The model now chooses FIRST on <strong>100% of inputs, up from 59%</strong>.</li>
+</ul>
+<p>Figure 11b shows how strongly the model favors the intended answer after each edit. In both cases, the program predicts the average probability the model assigns to that answer <strong>to within one percentage point</strong>.</p>
+<div class="preview"><figure class="preview-frame" id="fig-rules">
+    <div class="frame"><div class="fhead"><h4>Steering the model toward either rule</h4></div><div class="stage"><div class="rule-chart"><div class="rule-group" role="group" aria-labelledby="edit-sum">
+          <div class="rule-edit" id="edit-sum"><b>SUM</b> Increase the feed-forward path’s contribution by half</div>
+          <div class="rule-rate before">
+              <span>Model before edit</span><div class="rule-track" aria-hidden="true"><i style="width:44.20%"></i></div>
+              <span class="rule-value">44.2%</span></div><div class="rule-rate predicted">
+              <span>Program prediction</span><div class="rule-track" aria-hidden="true"><i style="width:81.25%"></i></div>
+              <span class="rule-value">81.3%</span></div><div class="rule-rate after">
+              <span>Model after edit</span><div class="rule-track" aria-hidden="true"><i style="width:80.98%"></i></div>
+              <span class="rule-value">81.0%</span></div></div><div class="rule-group" role="group" aria-labelledby="edit-first">
+          <div class="rule-edit" id="edit-first"><b>FIRST</b> Remove head 0</div>
+          <div class="rule-rate before">
+              <span>Model before edit</span><div class="rule-track" aria-hidden="true"><i style="width:50.77%"></i></div>
+              <span class="rule-value">50.8%</span></div><div class="rule-rate predicted">
+              <span>Program prediction</span><div class="rule-track" aria-hidden="true"><i style="width:77.67%"></i></div>
+              <span class="rule-value">77.7%</span></div><div class="rule-rate after">
+              <span>Model after edit</span><div class="rule-track" aria-hidden="true"><i style="width:78.23%"></i></div>
+              <span class="rule-value">78.2%</span></div></div>
+        <div class="rule-scale" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+        <div class="rule-axis">Mean probability of the target answer (%)</div></div></div></div>
+    <figcaption><span class="figure-label">Figure 11b.</span> On inputs where the rules disagree, each edit raises the average probability of the intended answer by more than 25 percentage points. The program closely predicts both outcomes.</figcaption></figure></div>
+<h3 id="compare-mechanisms-across-independently-trained-models">Transferring programs across models</h3>
+<p>Two models can learn the same rule using different attention heads. Can we <strong>transfer a program from one model to the other</strong> by updating its bindings?</p>
+<p>To find out, we finetuned two independently pretrained versions of Pythia-70M on the same lookup task. We asked an agent to study Model A and tested its program on Model B.</p>
+<p>Each model receives a list of letter–digit pairs and a query letter. It should return the digit in the pair immediately before the queried letter. For example, in <code>… F 7 T 3 …</code>, the answer for <code>T</code> is <code>7</code> because <code>F 7</code> precedes <code>T 3</code>.</p>
+<p>We showed Claude Opus 5.5 examples of Model A’s behavior and asked it to write a program that predicts the model’s answers on ordinary inputs and after interventions.</p>
+<p>The agent proposed a simple voting rule. Its program first applies the lookup rule to the input. For the query <code>T</code>, this gives <code>7</code>.</p>
+<p>The program then assigns each selected attention head a vote for that digit. Each vote is a variable bound to the corresponding head’s output. An intervention can change an individual vote, and the program predicts the digit with the most votes.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 18" id="fn18" tabindex="-1"><a href="#fnref18" aria-label="Return to reference 18" role="doc-backlink">18</a> <a href="appendix/#vote-program">Appendix K</a> includes the agent’s voting code and a separate <a href="appendix/#selector">study of 45 models</a>.</aside><p><strong>Transferring the program.</strong> The agent’s original program for Model A included both the voting rule and a <strong>binding procedure</strong> that decides which heads get a vote.<a href="#fn18" class="footnote-ref" aria-label="Note 18" id="fnref18" role="doc-noteref"><sup>18</sup></a></p></div>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 19" id="fn19" tabindex="-1"><a href="#fnref19" aria-label="Return to reference 19" role="doc-backlink">19</a> We also tried <a href="appendix/#calibration">testing just six heads</a> to choose the bindings. Across ten models, agreement after interventions stayed near 84%.</aside><p>We measured how much intervening on each of Model A’s 48 attention heads influenced its answer. The binding procedure ranks the heads by their influence and determines how many should vote.<a href="#fn19" class="footnote-ref" aria-label="Note 19" id="fnref19" role="doc-noteref"><sup>19</sup></a></p></div>
+<p>We froze the entire program and ran it on Model B, supplying only new measurements of its attention heads. <strong>Without any further search, the same code selected one head in Model A and three in Model B.</strong></p>
+<div class="preview"><figure class="preview-frame" id="fig-heads">
+  <div class="frame"><div class="fhead"><h4>One program, different bindings</h4></div>
+    <div class="stage">
+      <div class="hs-program">
+        <div class="hs-label">Running the agent’s program <span>(simplified)</span></div>
+        <pre><code><span class="tv-comment"># Select heads and give each one vote</span>
+heads = <b>bind</b>(effects)
+votes = <b>encode</b>(original, len(heads))
+<span class="tv-comment"># The evaluator replaces the first vote</span>
+votes[0] = <b>answer</b>(donor)
+<span class="tv-comment"># Count the votes and return the winner</span>
+prediction = <b>decode</b>(original, votes)</code></pre>
+      </div>
+      <div class="hs-fork" aria-hidden="true"></div>
+      <div class="hs-models">
+        <div class="hs-model" role="img" aria-label="Model A, attention heads in layer 3. Head 1 casts the only vote. Replacing its vote changes the program’s prediction from 7 to 6.">
+          <strong>Model A</strong><div class="tv-count">One binding</div>
+          <div class="tv-layer">
+            <div class="tv-location">Attention heads in layer 3</div>
+            <div class="tv-heads"><span>0</span><span class="tv-selected">1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span></div>
+            <svg class="tv-wires" viewBox="0 0 288 32" preserveAspectRatio="none" aria-hidden="true"><path d="M54 0 C54 24 144 8 144 32"/></svg>
+            <div class="tv-votes"><div class="tv-changed"><span>7</span> → <b>6</b></div></div>
+          </div>
+          <div class="tv-tally">One vote for 6</div>
+          <div class="tv-result">Program predicts <b>6</b></div>
+        </div>
+        <div class="hs-model" role="img" aria-label="Model B, attention heads in layer 3. Heads 1, 5 and 6 each cast a vote. After head 1’s vote changes to 6, two votes for 7 remain. The program still predicts 7.">
+          <strong>Model B</strong><div class="tv-count">Three bindings</div>
+          <div class="tv-layer">
+            <div class="tv-location">Attention heads in layer 3</div>
+            <div class="tv-heads"><span>0</span><span class="tv-selected">1</span><span>2</span><span>3</span><span>4</span><span class="tv-selected">5</span><span class="tv-selected">6</span><span>7</span></div>
+            <svg class="tv-wires" viewBox="0 0 288 32" preserveAspectRatio="none" aria-hidden="true"><path d="M54 0 C54 24 48 8 48 32"/><path d="M198 0 C198 24 144 8 144 32"/><path d="M234 0 C234 24 240 8 240 32"/></svg>
+            <div class="tv-votes"><div class="tv-changed"><span>7</span> → <b>6</b></div><div><b>7</b></div><div><b>7</b></div></div>
+          </div>
+          <div class="tv-tally">Two votes for 7</div>
+          <div class="tv-result">Program predicts <b>7</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <figcaption><span class="figure-label">Figure 12.</span> <strong>The program transfers by updating only its bindings.</strong> It predicts that swapping head 1’s output will change Model A’s answer from 7 to 6. In Model B, the other two heads still vote for 7.</figcaption>
+</figure></div>
+<p>We tested the transferred program on new lists by swapping the outputs of randomly chosen groups of attention heads in Model B. The program predicted Model B’s answer after <strong>90% of these interventions</strong>.</p>
+<h2 id="benchmark"><span>V.</span> A benchmark for automated mechanistic interpretability</h2>
+<p>How can we measure progress in automated mechanistic interpretability? One approach is to track how effectively agents use feedback from experiments to improve their explanations.</p>
+<p>We can compare agents by testing the programs they write. In our addition experiments, for example, we measured how accurately the agent’s program predicted Gemma’s answers and how much it helped us correct the model’s mistakes.</p>
+<p>We propose <strong>DecompileBench</strong>, a benchmark for automated mechanistic interpretability based on the experiments in this post. Our <a href="#ref-decompilebench" id="cite-decompilebench">GitHub repository</a> includes the tasks and evaluator so you can test your own agent.</p>
+<div class="noted"><aside class="footnote" role="note" aria-label="Note 20" id="fn20" tabindex="-1"><a href="#fnref20" aria-label="Return to reference 20" role="doc-backlink">20</a> <a href="appendix/#search-budget">Appendix L</a> examines how agreement varies with the amount of training data and the size of the program.</aside><p>Each task pairs a trained model with a behavior to explain. We give agents the same access to the model. We define the research budget as the number of programs each agent can submit for validation.<a href="#fn20" class="footnote-ref" aria-label="Note 20" id="fnref20" role="doc-noteref"><sup>20</sup></a></p></div>
+<p>Once the search ends, we freeze the program. We can then test the agent’s explanation against the model itself, even when we have no reference program. We propose four evaluations.</p>
+<ol type="1">
+<li><strong>Predicting behavior.</strong> Can the program predict how Gemma adds two numbers or how Qwen evaluates a Python function? We measure agreement on new inputs and report separately how often the program reproduces the model’s mistakes.</li>
+<li><strong>Predicting the effects of interventions.</strong> Can the program predict the induction model’s next letter when we replace an attention head’s output with its output on another sequence? We report agreement across all interventions and separately on those that change the answer.</li>
+<li><strong>Transferring a program.</strong> Can a program written for one lookup model predict the effects of interventions in another? We measure how many interventions on the new model the binding procedure needs to reach a given level of agreement.</li>
+<li><strong>Reusing an explanation.</strong> We keep a second task hidden during the search. For example, after one agent explains how Gemma adds, we ask another to correct Gemma’s mistakes. We compare net corrections with and without the program, holding the data and research budget fixed.</li>
+</ol>
+<p>After each submission, we save the program with the best validation score so far. Once the search ends, we evaluate the saved programs on the held-out test set. Plotting program size and test agreement against submission number shows how the agent’s explanation evolves.</p>
+<p>To test how well agents generalize, we reserve entire behaviors and model families for the final evaluation.</p>
+<h3 id="discussion-and-open-questions">Discussion and open questions</h3>
+<p>We began by asking whether AI agents could discover the algorithms that neural networks learn. In this post, we formulate neural network decompilation as a search problem and show that agents can recover programs describing computations in both small transformers and larger language models. We also show how these programs can help us debug models, predict the effects of weight edits and investigate independently trained models.</p>
+<p>The broader promise of this approach lies in how it could change the way we conduct mechanistic interpretability research. Each investigation produces an explanation that subsequent researchers and agents can test, refine and build upon. DecompileBench gives us a way to measure progress toward this goal.</p>
+<p>Realizing this vision raises several open questions.</p>
+<p><strong>How should agents organize their discoveries?</strong> Over many experiments, an agent accumulates programs, hypotheses and evidence. How should it keep track of which ideas worked, which it ruled out and why?</p>
+<p><strong>How should agents choose experiments?</strong> Two programs can agree on every ordinary input yet assign different causal roles to the same attention head. How should an agent intervene on that head to distinguish between the two explanations?</p>
+<p><strong>Can agents learn between investigations?</strong> An agent could extract reusable functions from earlier programs and recombine them to generate practice problems. Could this kind of “dreaming” help it explain a new behavior in fewer submissions?</p>
+<p><strong>How should agents collaborate?</strong> Thousands of agents could investigate different behaviors of the same model in parallel. How should they divide the work, share discoveries and resolve conflicting explanations?</p>
+<p>Today, understanding how a language model predicts a single name can require a substantial research effort. Imagine being able to devote comparable attention to thousands of behaviors, with each investigation building on the discoveries of the last.</p>
+<p><strong>Our ambition is to make mechanistic interpretability a scalable, cumulative science.</strong> Ultimately, we hope to understand the algorithms that neural networks learn and how these algorithms work together to give rise to their capabilities.</p>
+<h2 id="references">References</h2>
+<div id="ref-ioi" class="reference" tabindex="-1">
+<p><strong>Interpretability in the Wild: a Circuit for Indirect Object Identification in GPT-2 small</strong></p>
+<p>Kevin Wang, Alexandre Variengien, Arthur Conmy, Buck Shlegeris, and Jacob Steinhardt (2022). arXiv:2211.00593.</p>
+<p><code class="source-url">https://arxiv.org/abs/2211.00593</code></p>
+</div>
+<div id="ref-accelerating-interpretability" class="reference" tabindex="-1">
+<p><strong>Accelerating Interpretability: A Human Genome Project for AI</strong></p>
+<p>Thomas McGrath and Mathilde Papillon (2026). Goodfire.</p>
+<p><code class="source-url">https://www.goodfire.com/blog/accelerating-interpretability</code></p>
+</div>
+<div id="ref-mips" class="reference" tabindex="-1">
+<p><strong>Opening the AI black box: program synthesis via mechanistic interpretability</strong></p>
+<p>Eric J. Michaud et al. (2024). arXiv:2402.05110.</p>
+<p><code class="source-url">https://arxiv.org/abs/2402.05110</code></p>
+</div>
+<div id="ref-attention-synthesis" class="reference" tabindex="-1">
+<p><strong>Explaining Attention with Program Synthesis</strong></p>
+<p>Amiri Hayes, Belinda Z Li, and Jacob Andreas (2026). arXiv:2606.19317.</p>
+<p><code class="source-url">https://arxiv.org/abs/2606.19317</code></p>
+</div>
+<div id="ref-causal-abstraction" class="reference" tabindex="-1">
+<p><strong>Causal Abstraction: A Theoretical Foundation for Mechanistic Interpretability</strong></p>
+<p>Atticus Geiger et al. (2023). arXiv:2301.04709.</p>
+<p><code class="source-url">https://arxiv.org/abs/2301.04709</code></p>
+</div>
+<div id="ref-activation-patching" class="reference" tabindex="-1">
+<p><strong>Towards Best Practices of Activation Patching in Language Models: Metrics and Methods</strong></p>
+<p>Fred Zhang and Neel Nanda (2023). arXiv:2309.16042.</p>
+<p><code class="source-url">https://arxiv.org/abs/2309.16042</code></p>
+</div>
+<div id="ref-tracr" class="reference" tabindex="-1">
+<p><strong>Tracr: Compiled Transformers as a Laboratory for Interpretability</strong></p>
+<p>David Lindner, János Kramár, Sebastian Farquhar, Matthew Rahtz, Thomas McGrath, and Vladimir Mikulik (2023). arXiv:2301.05062.</p>
+<p><code class="source-url">https://arxiv.org/abs/2301.05062</code></p>
+</div>
+<div id="ref-induction" class="reference" tabindex="-1">
+<p><strong>In-context Learning and Induction Heads</strong></p>
+<p>Catherine Olsson et al. (2022). Transformer Circuits Thread.</p>
+<p><code class="source-url">https://transformer-circuits.pub/2022/in-context-learning-and-induction-heads/index.html</code></p>
+</div>
+<div id="ref-heuristics" class="reference" tabindex="-1">
+<p><strong>Arithmetic Without Algorithms: Language Models Solve Math With a Bag of Heuristics</strong></p>
+<p>Yaniv Nikankin, Anja Reusch, Aaron Mueller, and Yonatan Belinkov (2024). arXiv:2410.21272.</p>
+<p><code class="source-url">https://arxiv.org/abs/2410.21272</code></p>
+</div>
+<div id="ref-lookahead" class="reference" tabindex="-1">
+<p><strong>The Lookahead Limitation: Why Multi-Operand Addition is Hard for LLMs</strong></p>
+<p>Tanja Baeumel, Josef van Genabith, and Simon Ostermann (2025). BlackboxNLP, pp. 250–262.</p>
+<p><code class="source-url">https://aclanthology.org/2025.blackboxnlp-1.15/</code></p>
+</div>
+<div id="ref-decompilebench" class="reference" tabindex="-1">
+<p><strong><a href="https://github.com/aashiqmuhamed/decompilebench" target="_blank" rel="noopener noreferrer">DecompileBench on GitHub</a></strong></p>
+<p>Run the benchmark with Claude Code or connect your own agent.</p>
+<p><code class="source-url">https://github.com/aashiqmuhamed/decompilebench</code></p>
+</div>
+<h2 id="citation">Citation</h2>
+<div class="bibtex">
+<pre><code id="citation-text">{% raw %}@misc{muhamed2026decompilation,
+  title  = {{Towards Scalable Neural Network Decompilation}},
+  author = {Muhamed, Aashiq and Smith, Virginia and Kolter, Zico},
+  year   = {2026},
+  note   = {Forge Lab blog, Carnegie Mellon University},
+  url    = {https://forgelab-research.github.io/blog/neural-network-decompilation/}
+}{% endraw %}</code></pre>
+<button id="copy-citation" type="button" aria-live="polite">Copy BibTeX</button></div>
+
+<footer><a href="appendix/">Appendix</a><a href="#top">Back to top</a></footer>
+</article></div>
